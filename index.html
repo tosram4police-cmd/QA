@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Roblox Instance QA — расширение Chromium MV3 для поиска публичного инстанса тестового аккаунта по совпадению URL миниатюр.">
+  <title>Instance QA — поиск JobId по миниатюре</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    :root {
+      --ink: #070a0b;
+      --surface: #0d1112;
+      --surface-2: #121819;
+      --line: rgba(225, 240, 232, 0.13);
+      --line-strong: rgba(225, 240, 232, 0.25);
+      --paper: #edf3ee;
+      --muted: #8d9a94;
+      --acid: #c9ff57;
+      --mint: #72e6c5;
+      --danger: #ff897d;
+      --mono: "IBM Plex Mono", monospace;
+      --sans: "Manrope", sans-serif;
+      --header-h: 76px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--ink); }
+    body {
+      margin: 0;
+      color: var(--paper);
+      background: var(--ink);
+      font-family: var(--sans);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    body.menu-open { overflow: hidden; }
+    ::selection { color: var(--ink); background: var(--acid); }
+    button, input { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { color: inherit; }
+    a { color: inherit; text-decoration: none; }
+    svg { display: block; }
+    .icon { width: 18px; height: 18px; stroke-width: 1.7; }
+    .shell { width: min(1240px, calc(100% - 48px)); margin: 0 auto; }
+    .mono { font-family: var(--mono); }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--acid);
+      font: 500 11px/1.2 var(--mono);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 24px; height: 1px; background: currentColor; }
+    .section-head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, .55fr); gap: 64px; align-items: end; margin-bottom: 56px; }
+    .section-title { font-size: clamp(38px, 5vw, 66px); line-height: 1.02; letter-spacing: -.055em; margin: 18px 0 0; font-weight: 600; }
+    .section-copy { color: var(--muted); font-size: 15px; line-height: 1.75; margin: 0; }
+    .section { padding: 128px 0; position: relative; }
+    .rule { height: 1px; background: var(--line); }
+
+    .site-header {
+      position: fixed;
+      inset: 0 0 auto;
+      height: var(--header-h);
+      z-index: 100;
+      border-bottom: 1px solid transparent;
+      transition: background .35s ease, border-color .35s ease, height .35s ease;
+    }
+    .site-header.scrolled { background: rgba(7, 10, 11, .88); backdrop-filter: blur(18px); border-color: var(--line); height: 66px; }
+    .nav-wrap { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+    .brand-mark { width: 29px; height: 29px; position: relative; border: 1px solid var(--acid); }
+    .brand-mark::before, .brand-mark::after { content: ""; position: absolute; background: var(--acid); }
+    .brand-mark::before { width: 13px; height: 1px; left: 7px; top: 13px; }
+    .brand-mark::after { width: 1px; height: 13px; left: 13px; top: 7px; }
+    .brand-dot { position: absolute; width: 5px; height: 5px; background: var(--acid); right: -3px; top: -3px; box-shadow: 0 0 16px var(--acid); }
+    .brand-name { font: 600 14px/1 var(--mono); letter-spacing: -.03em; }
+    .brand-name span { color: var(--muted); font-weight: 400; }
+    .desktop-nav { display: flex; align-items: center; gap: 32px; margin-left: auto; }
+    .desktop-nav a { color: #aab5b0; font-size: 12px; transition: color .2s ease; position: relative; }
+    .desktop-nav a::after { content: ""; position: absolute; left: 0; right: 100%; bottom: -8px; height: 1px; background: var(--acid); transition: right .25s ease; }
+    .desktop-nav a:hover { color: var(--paper); }
+    .desktop-nav a:hover::after { right: 0; }
+    .version { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--line); padding: 5px 7px; margin-left: 8px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .btn {
+      border: 1px solid var(--line-strong);
+      background: transparent;
+      min-height: 44px;
+      padding: 0 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: color .22s ease, background .22s ease, border-color .22s ease, transform .22s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn:hover { border-color: #6e7a74; transform: translateY(-2px); }
+    .btn:active { transform: translateY(0); }
+    .btn:focus-visible, .icon-btn:focus-visible, input:focus-visible, .step-tab:focus-visible { outline: 2px solid var(--acid); outline-offset: 3px; }
+    .btn-acid { background: var(--acid); color: #10150c; border-color: var(--acid); }
+    .btn-acid:hover { background: #dbff8e; border-color: #dbff8e; }
+    .btn-small { min-height: 38px; padding: 0 14px; font: 500 11px var(--mono); }
+    .menu-btn { display: none; }
+
+    .hero { min-height: 100svh; position: relative; display: flex; align-items: center; padding: 128px 0 74px; overflow: clip; }
+    #networkCanvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .72; transform-origin: 65% 50%; }
+    .hero-grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: linear-gradient(to bottom, black, transparent 86%);
+    }
+    .hero-glow { position: absolute; width: 700px; height: 700px; right: -180px; top: 3%; background: radial-gradient(circle, rgba(114,230,197,.09), transparent 65%); pointer-events: none; }
+    .hero-layout { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(390px, .72fr); gap: clamp(48px, 8vw, 120px); align-items: center; position: relative; z-index: 2; }
+    .hero-copy { transform-origin: left top; }
+    .hero-tag { opacity: 0; animation: heroIn .8s .15s cubic-bezier(.2,.75,.2,1) forwards; }
+    .hero h1 { font-size: clamp(55px, 6.7vw, 102px); line-height: .94; letter-spacing: -.072em; font-weight: 600; margin: 25px 0 28px; max-width: 830px; }
+    .headline-mask { display: block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; }
+    .headline-line { display: block; transform: translateY(115%) rotate(2deg); transform-origin: left bottom; animation: headlineIn 1.05s cubic-bezier(.16,.8,.2,1) forwards; }
+    .headline-mask:nth-child(2) .headline-line { animation-delay: .11s; }
+    .headline-mask:nth-child(3) .headline-line { animation-delay: .22s; }
+    .headline-accent { color: var(--acid); }
+    .hero-description { max-width: 610px; color: #a5b0ab; font-size: 16px; line-height: 1.75; margin: 0; opacity: 0; animation: heroIn .9s .48s ease forwards; }
+    .hero-description strong { color: var(--paper); font-weight: 500; }
+    .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; opacity: 0; animation: heroIn .9s .6s ease forwards; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 38px; color: #6f7c76; font: 10px var(--mono); letter-spacing: .05em; opacity: 0; animation: heroIn .9s .72s ease forwards; }
+    .hero-meta span { display: flex; gap: 8px; align-items: center; }
+    .hero-meta i { display: block; width: 4px; height: 4px; background: var(--mint); }
+
+    .hero-visual-wrap { perspective: 1300px; opacity: 0; animation: visualIn 1.2s .35s cubic-bezier(.2,.8,.2,1) forwards; }
+    .hero-visual { position: relative; transform: rotateY(-7deg) rotateX(3deg); transform-style: preserve-3d; will-change: transform, clip-path; }
+    .panel-preview { background: rgba(12, 17, 18, .93); border: 1px solid rgba(205,255,87,.28); box-shadow: 0 45px 110px rgba(0,0,0,.48), 0 0 0 8px rgba(255,255,255,.012); backdrop-filter: blur(16px); position: relative; z-index: 2; }
+    .preview-top { height: 60px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+    .preview-brand { display: flex; align-items: center; gap: 10px; font: 600 11px var(--mono); letter-spacing: .05em; }
+    .preview-pulse { width: 7px; height: 7px; background: var(--acid); box-shadow: 0 0 15px rgba(201,255,87,.6); animation: pulse 2s ease infinite; }
+    .preview-window { display: flex; gap: 6px; }
+    .preview-window i { width: 17px; height: 17px; border: 1px solid var(--line); display: block; }
+    .preview-body { padding: 22px; }
+    .preview-label { color: var(--muted); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .12em; margin-bottom: 9px; }
+    .preview-input { border: 1px solid var(--line-strong); height: 44px; padding: 0 13px; display: flex; align-items: center; justify-content: space-between; color: #c9d1cc; font: 12px var(--mono); background: #090d0e; }
+    .preview-input span:last-child { color: #58645e; font-size: 9px; }
+    .preview-actions { display: grid; grid-template-columns: 1fr 92px; gap: 8px; margin-top: 10px; }
+    .preview-button { height: 39px; display: flex; align-items: center; justify-content: center; font: 10px var(--mono); border: 1px solid var(--line); color: #68746e; }
+    .preview-button.primary { background: var(--acid); border-color: var(--acid); color: #11160d; }
+    .preview-stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); margin-top: 20px; }
+    .preview-stat { padding: 14px 12px; border-right: 1px solid var(--line); }
+    .preview-stat:last-child { border: 0; }
+    .preview-stat b { display: block; font: 500 21px var(--mono); color: var(--paper); }
+    .preview-stat span { display: block; margin-top: 5px; font: 8px var(--mono); color: var(--muted); text-transform: uppercase; }
+    .preview-result { margin-top: 16px; border: 1px solid rgba(114,230,197,.25); background: rgba(114,230,197,.045); padding: 14px; }
+    .preview-result-head { display: flex; align-items: center; gap: 8px; font: 9px var(--mono); color: var(--mint); text-transform: uppercase; letter-spacing: .09em; }
+    .preview-result-head::before { content: ""; width: 5px; height: 5px; background: var(--mint); }
+    .preview-job { font: 11px var(--mono); color: #d8e5de; margin: 11px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .preview-caption { position: absolute; right: -25px; top: 45px; writing-mode: vertical-rl; font: 8px var(--mono); color: #52605a; letter-spacing: .14em; text-transform: uppercase; }
+    .orbit-card { position: absolute; background: #0d1213; border: 1px solid var(--line); padding: 12px 14px; font: 9px var(--mono); color: var(--muted); box-shadow: 0 16px 50px rgba(0,0,0,.3); z-index: 3; animation: float 5s ease-in-out infinite; }
+    .orbit-card b { display: block; color: var(--paper); font-size: 11px; margin-top: 5px; font-weight: 500; }
+    .orbit-a { left: -56px; bottom: 92px; }
+    .orbit-b { right: -42px; top: -34px; animation-delay: -2s; }
+    .scroll-cue { position: absolute; left: 24px; bottom: 28px; z-index: 3; display: flex; align-items: center; gap: 12px; color: #65716b; font: 9px var(--mono); text-transform: uppercase; letter-spacing: .12em; transform: rotate(-90deg); transform-origin: left center; }
+    .scroll-line { width: 45px; height: 1px; background: var(--line-strong); overflow: hidden; }
+    .scroll-line::after { content: ""; display: block; width: 50%; height: 100%; background: var(--acid); animation: scrollLine 2s ease infinite; }
+
+    .proof-strip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #090d0e; }
+    .proof-inner { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .proof-item { min-height: 104px; display: flex; align-items: center; gap: 15px; padding: 22px 26px; border-right: 1px solid var(--line); }
+    .proof-item:first-child { border-left: 1px solid var(--line); }
+    .proof-item b { font: 500 23px var(--mono); color: var(--acid); }
+    .proof-item span { color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+    .feature-grid { display: grid; grid-template-columns: repeat(12, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+    .feature-card { grid-column: span 4; padding: 30px; min-height: 285px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); position: relative; overflow: hidden; transition: background .35s ease; }
+    .feature-card:nth-child(1), .feature-card:nth-child(2) { grid-column: span 6; }
+    .feature-card:hover { background: #0e1414; }
+    .feature-number { position: absolute; right: 22px; top: 20px; color: #36413c; font: 10px var(--mono); }
+    .feature-icon { width: 40px; height: 40px; display: grid; place-items: center; color: var(--acid); border: 1px solid var(--line); margin-bottom: 45px; transition: transform .35s ease, border-color .35s ease; }
+    .feature-card:hover .feature-icon { transform: rotate(-7deg) translateY(-4px); border-color: rgba(201,255,87,.45); }
+    .feature-card h3 { margin: 0 0 12px; font-size: 19px; letter-spacing: -.025em; font-weight: 600; }
+    .feature-card p { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 0; }
+    .feature-code { display: inline-block; margin-top: 20px; color: var(--mint); font: 10px var(--mono); }
+
+    .converge-section { height: 270vh; position: relative; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #090d0e; }
+    .converge-sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+    .converge-heading { position: absolute; left: 0; top: 9vh; width: 100%; text-align: center; z-index: 3; pointer-events: none; }
+    .converge-heading .eyebrow { justify-content: center; }
+    .converge-heading .eyebrow::before { display: none; }
+    .converge-heading h2 { font-size: clamp(30px, 4.3vw, 56px); letter-spacing: -.05em; margin: 13px 0; font-weight: 500; }
+    .converge-heading p { margin: 0; color: var(--muted); font: 10px var(--mono); }
+    .converge-stage { position: relative; height: 66vh; min-height: 480px; margin-top: 12vh; }
+    .converge-lines { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .45; }
+    .converge-lines path { fill: none; stroke: rgba(201,255,87,.25); stroke-width: 1; stroke-dasharray: 5 8; }
+    .converge-card { position: absolute; left: 50%; top: 52%; width: 225px; min-height: 126px; padding: 17px; background: #101617; border: 1px solid var(--line-strong); box-shadow: 0 22px 50px rgba(0,0,0,.25); will-change: transform, opacity; }
+    .converge-card small { color: var(--acid); font: 9px var(--mono); }
+    .converge-card h3 { font-size: 14px; margin: 13px 0 8px; font-weight: 600; }
+    .converge-card code { font: 9px/1.5 var(--mono); color: var(--muted); word-break: break-word; }
+    .converge-core { position: absolute; left: 50%; top: 52%; width: min(440px, calc(100% - 40px)); transform: translate(-50%,-50%) scale(.7); opacity: 0; background: var(--acid); color: #10150c; padding: 28px; z-index: 4; box-shadow: 0 30px 100px rgba(201,255,87,.12); will-change: transform, opacity; }
+    .core-top { display: flex; justify-content: space-between; gap: 12px; font: 600 9px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+    .converge-core h3 { font-size: 27px; letter-spacing: -.04em; margin: 28px 0 8px; }
+    .converge-core p { font: 11px/1.6 var(--mono); margin: 0; word-break: break-all; }
+    .core-foot { margin-top: 24px; padding-top: 15px; border-top: 1px solid rgba(7,10,11,.22); display: flex; justify-content: space-between; font: 9px var(--mono); }
+    .converge-progress { position: absolute; bottom: 5vh; left: 50%; transform: translateX(-50%); width: 180px; height: 2px; background: var(--line); }
+    .converge-progress i { display: block; height: 100%; width: 100%; background: var(--acid); transform: scaleX(0); transform-origin: left; }
+
+    .protocol-layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); border: 1px solid var(--line); min-height: 570px; }
+    .step-tabs { border-right: 1px solid var(--line); background: #0a0e0f; }
+    .step-tab { width: 100%; min-height: 104px; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; padding: 20px 22px; cursor: pointer; display: grid; grid-template-columns: 30px 1fr; gap: 11px; transition: background .25s ease; }
+    .step-tab:last-child { border-bottom: 0; }
+    .step-tab:hover { background: rgba(255,255,255,.02); }
+    .step-tab.active { background: var(--surface-2); box-shadow: inset 2px 0 var(--acid); }
+    .step-tab-index { color: #4f5c56; font: 10px var(--mono); padding-top: 3px; }
+    .step-tab.active .step-tab-index { color: var(--acid); }
+    .step-tab b { display: block; font-size: 13px; font-weight: 600; margin-bottom: 7px; }
+    .step-tab small { color: var(--muted); font: 9px/1.5 var(--mono); }
+    .step-detail { padding: clamp(26px, 4vw, 48px); position: relative; overflow: hidden; }
+    .step-detail.switching .step-detail-inner { opacity: 0; transform: translateY(12px); }
+    .step-detail-inner { transition: opacity .2s ease, transform .2s ease; }
+    .step-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 25px; }
+    .method-badge { display: inline-flex; padding: 7px 9px; background: var(--acid); color: var(--ink); font: 600 10px var(--mono); }
+    .method-badge.get { background: var(--mint); }
+    .step-detail h3 { font-size: clamp(25px, 3vw, 36px); letter-spacing: -.04em; margin: 20px 0 10px; }
+    .step-detail-description { color: var(--muted); line-height: 1.7; font-size: 13px; max-width: 620px; }
+    .step-serial { color: #2f3b35; font: 50px var(--mono); }
+    .request-box { margin-top: 30px; border: 1px solid var(--line); background: #080c0d; }
+    .request-url { display: flex; gap: 13px; align-items: flex-start; padding: 16px 18px; border-bottom: 1px solid var(--line); color: var(--mint); font: 11px/1.65 var(--mono); word-break: break-all; }
+    .request-url svg { flex: 0 0 auto; margin-top: 2px; }
+    .request-body { margin: 0; padding: 20px; color: #b8c6be; font: 11px/1.8 var(--mono); white-space: pre-wrap; word-break: break-word; min-height: 115px; }
+    .step-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
+    .step-note { background: var(--surface); padding: 16px; }
+    .step-note small { color: #637069; font: 8px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+    .step-note p { font-size: 11px; line-height: 1.6; color: #b0bcb5; margin: 8px 0 0; }
+
+    .timing-section { background: var(--paper); color: #111713; }
+    .timing-section .eyebrow { color: #47700c; }
+    .timing-section .section-copy { color: #5c675f; }
+    .timing-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(330px, .85fr); gap: 70px; align-items: start; }
+    .calculator { border: 1px solid #cbd2cc; background: #f6f8f4; }
+    .calc-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid #d8ded7; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .calc-live { display: flex; align-items: center; gap: 7px; color: #4f6255; }
+    .calc-live::before { content: ""; width: 5px; height: 5px; background: #5f8e24; }
+    .calc-body { padding: 26px; }
+    .range-row { margin-bottom: 28px; }
+    .range-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; font-size: 12px; }
+    .range-value { min-width: 74px; text-align: right; font: 500 14px var(--mono); color: #3b5d13; }
+    input[type="range"] { width: 100%; height: 3px; appearance: none; background: #ccd4cb; outline: none; cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb { appearance: none; width: 17px; height: 17px; background: #172015; border: 4px solid var(--acid); box-shadow: 0 0 0 1px #172015; }
+    input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 0; background: #172015; border: 4px solid var(--acid); box-shadow: 0 0 0 1px #172015; }
+    .calc-results { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #d8ded7; }
+    .calc-result { padding: 22px; border-right: 1px solid #d8ded7; }
+    .calc-result:last-child { border: 0; }
+    .calc-result b { display: block; font: 500 clamp(22px, 3vw, 31px) var(--mono); letter-spacing: -.04em; }
+    .calc-result span { display: block; font-size: 9px; color: #68736a; margin-top: 8px; line-height: 1.4; }
+    .calc-formula { padding: 15px 22px; background: #e9eee6; color: #536055; font: 9px/1.6 var(--mono); }
+    .timing-notes { display: grid; gap: 0; border-top: 1px solid #c9d0c8; }
+    .timing-note { display: grid; grid-template-columns: 78px 1fr; gap: 18px; padding: 24px 0; border-bottom: 1px solid #c9d0c8; }
+    .timing-note b { font: 500 19px var(--mono); color: #42630f; }
+    .timing-note h3 { font-size: 14px; margin: 0 0 7px; }
+    .timing-note p { color: #647067; font-size: 12px; line-height: 1.7; margin: 0; }
+
+    .code-section { background: #080b0c; }
+    .code-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px; border: 1px solid var(--line); border-bottom: 0; background: #0f1415; position: sticky; top: 66px; z-index: 12; }
+    .file-label { display: flex; align-items: center; gap: 10px; margin-right: auto; padding: 0 8px; font: 11px var(--mono); }
+    .file-label .icon { color: var(--acid); }
+    .file-meta { color: var(--muted); font-size: 9px; margin-left: 8px; }
+    .code-search { height: 38px; width: 190px; border: 1px solid var(--line); background: #090d0e; color: var(--paper); padding: 0 12px; font: 10px var(--mono); }
+    .code-search::placeholder { color: #5c6962; }
+    .icon-btn { width: 38px; height: 38px; display: inline-grid; place-items: center; background: transparent; border: 1px solid var(--line); cursor: pointer; transition: background .2s ease, border-color .2s ease; }
+    .icon-btn:hover, .icon-btn.active { background: #192021; border-color: var(--line-strong); }
+    .code-frame { border: 1px solid var(--line); position: relative; }
+    .code-scroll { height: 680px; overflow: auto; background: #080c0d; scrollbar-color: #34413a #0b0f10; }
+    .code-listing { min-width: max-content; padding: 20px 0 40px; font: 11px/1.75 var(--mono); counter-reset: line; }
+    .code-line { display: grid; grid-template-columns: 62px minmax(0, 1fr); min-height: 19px; padding-right: 30px; }
+    .code-line:hover { background: rgba(255,255,255,.025); }
+    .line-number { user-select: none; text-align: right; padding-right: 20px; color: #34413a; }
+    .line-content { white-space: pre; color: #b9c5be; padding-left: 18px; border-left: 1px solid rgba(255,255,255,.045); }
+    .code-line.metadata .line-content { color: var(--acid); }
+    .code-line.comment .line-content { color: #5f7468; }
+    .code-line.match { background: rgba(201,255,87,.08); box-shadow: inset 2px 0 var(--acid); }
+    .code-line.current-match { background: rgba(201,255,87,.15); }
+    .code-frame.wrap .code-listing { min-width: 0; }
+    .code-frame.wrap .line-content { white-space: pre-wrap; word-break: break-word; }
+    .code-empty { display: none; padding: 50px; color: var(--muted); font: 12px var(--mono); }
+    .code-foot { display: flex; justify-content: space-between; gap: 18px; padding: 13px 18px; border-top: 1px solid var(--line); color: #64716a; font: 9px var(--mono); }
+    .search-status { color: var(--acid); }
+    .verify-panel { margin-top: 14px; border: 1px solid var(--line); background: #0c1112; padding: 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 22px; align-items: center; }
+    .verify-panel h3 { margin: 0 0 7px; font-size: 15px; }
+    .verify-panel p { margin: 0; max-width: 720px; color: var(--muted); font-size: 11px; line-height: 1.65; }
+    .verify-results { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+    .verify-results[hidden] { display: none; }
+    .verify-item { background: #0a0f10; padding: 12px 14px; display: flex; align-items: flex-start; gap: 9px; color: #aab8af; font: 9px/1.55 var(--mono); }
+    .verify-item::before { content: ""; width: 6px; height: 6px; flex: 0 0 auto; margin-top: 4px; background: var(--acid); }
+    .verify-item.failed { color: #ffaaa1; }
+    .verify-item.failed::before { background: var(--danger); }
+    .verify-summary { grid-column: 1 / -1; padding: 12px 14px; background: #111813; color: var(--acid); font: 10px var(--mono); }
+
+    .extension-shell { display: grid; grid-template-columns: minmax(300px, .78fr) minmax(0, 1.22fr); border: 1px solid var(--line); background: #090d0e; }
+    .extension-files { padding: 28px; border-right: 1px solid var(--line); background: #0c1112; }
+    .extension-filetree { margin: 24px 0; padding: 20px; background: #070b0c; border: 1px solid var(--line); color: #a8b8ae; font: 10px/2 var(--mono); white-space: pre-wrap; }
+    .extension-filetree span { color: var(--acid); }
+    .extension-badges { display: flex; flex-wrap: wrap; gap: 7px; }
+    .extension-badge { padding: 6px 8px; border: 1px solid var(--line); color: var(--muted); font: 8px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+    .extension-guide { padding: clamp(25px, 4vw, 44px); }
+    .extension-flow { border-top: 1px solid var(--line); margin-bottom: 28px; }
+    .extension-flow-item { display: grid; grid-template-columns: 90px 1fr; gap: 18px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+    .extension-flow-item code { color: var(--mint); font: 10px var(--mono); }
+    .extension-flow-item h3 { margin: 0 0 6px; font-size: 13px; }
+    .extension-flow-item p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
+    .extension-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 25px; }
+    .extension-build-status { flex-basis: 100%; color: #6f7e75; font: 9px/1.6 var(--mono); }
+    .extension-warning { margin-top: 20px; color: #9c9280; font-size: 10px; line-height: 1.7; }
+
+    .install-layout { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 90px; }
+    .install-intro { position: sticky; top: 110px; align-self: start; }
+    .install-intro .section-title { font-size: clamp(38px, 4.6vw, 58px); }
+    .install-intro .section-copy { margin: 24px 0 30px; }
+    .sanitized-note { padding: 18px; border: 1px solid rgba(255,137,125,.25); background: rgba(255,137,125,.04); margin-top: 28px; }
+    .sanitized-note b { display: flex; gap: 8px; align-items: center; color: #ffaaa1; font-size: 11px; margin-bottom: 9px; }
+    .sanitized-note p { color: #9b8d89; font-size: 11px; line-height: 1.7; margin: 0; }
+    .sanitized-note code { color: #e5b3ac; font-family: var(--mono); }
+    .install-steps { border-top: 1px solid var(--line); }
+    .install-step { display: grid; grid-template-columns: 54px 1fr; gap: 25px; padding: 32px 0; border-bottom: 1px solid var(--line); }
+    .install-step-number { color: var(--acid); font: 12px var(--mono); padding-top: 4px; }
+    .install-step h3 { margin: 0 0 10px; font-size: 18px; }
+    .install-step p { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 0; }
+    .install-step code { color: var(--mint); font: 11px var(--mono); word-break: break-all; }
+    .install-inline { margin-top: 15px; padding: 13px 15px; background: #0d1213; border-left: 1px solid var(--line-strong); color: #a3afa8; font: 10px/1.7 var(--mono); }
+
+    .limitations { padding-top: 0; }
+    .limitation-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+    .limitation-card { background: var(--ink); padding: 28px; display: grid; grid-template-columns: 28px 1fr; gap: 17px; }
+    .limitation-card .icon { color: var(--mint); margin-top: 2px; }
+    .limitation-card h3 { margin: 0 0 9px; font-size: 14px; }
+    .limitation-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
+
+    .final-cta { padding: 100px 0; border-top: 1px solid var(--line); background: #0b1010; position: relative; overflow: hidden; }
+    .final-cta::after { content: "JOB ID"; position: absolute; right: -25px; bottom: -48px; color: rgba(255,255,255,.025); font: 800 180px/1 var(--sans); letter-spacing: -.08em; pointer-events: none; }
+    .final-inner { display: flex; align-items: center; justify-content: space-between; gap: 50px; position: relative; z-index: 2; }
+    .final-inner h2 { font-size: clamp(37px, 5vw, 65px); line-height: 1.05; letter-spacing: -.055em; margin: 0 0 16px; font-weight: 600; }
+    .final-inner p { color: var(--muted); font-size: 13px; margin: 0; }
+    .final-actions { display: flex; gap: 10px; flex: 0 0 auto; }
+    .site-footer { padding: 0 0 25px; border-top: 1px solid var(--line); }
+    .footer-disclaimer { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 15px; padding: 25px 0; border-bottom: 1px solid var(--line); color: #718078; }
+    .footer-disclaimer .icon { color: var(--acid); margin-top: 2px; }
+    .footer-disclaimer strong { display: block; margin-bottom: 8px; color: #b7c3bb; font: 500 10px var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+    .footer-disclaimer p { max-width: 1050px; margin: 0; font-size: 11px; line-height: 1.75; }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; padding-top: 23px; color: #5f6c65; font: 9px var(--mono); }
+    .footer-inner a:hover { color: var(--paper); }
+    .footer-signature { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+    .footer-signature-label { white-space: nowrap; }
+    .creator-photo { width: 103px; height: 35px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #28292c; background: #0a0a0c; color: #d9d9dd; box-shadow: inset 0 0 18px rgba(255,255,255,.015); font-family: Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: -1.25px; }
+    .creator-photo .creator-x { display: inline-block; margin-right: -1px; font-size: 27px; font-weight: 400; line-height: 1; transform: scaleX(.82) skewX(-7deg); }
+    .creator-photo .creator-name { font-size: 22px; font-weight: 700; line-height: 1; }
+    .footer-affiliation { max-width: 490px; margin-left: auto; text-align: right; line-height: 1.65; }
+
+    .toast-stack { position: fixed; right: 22px; bottom: 22px; z-index: 300; display: grid; gap: 9px; pointer-events: none; }
+    .toast { min-width: 280px; max-width: min(390px, calc(100vw - 44px)); padding: 15px 17px; background: #16201b; border: 1px solid rgba(201,255,87,.3); color: #dce9df; box-shadow: 0 20px 50px rgba(0,0,0,.35); display: flex; gap: 11px; align-items: center; font-size: 12px; opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .25s ease, transform .25s ease; }
+    .toast.show { opacity: 1; transform: none; }
+    .toast .icon { color: var(--acid); flex: 0 0 auto; }
+    .mobile-menu { display: none; }
+
+    [data-reveal] { opacity: 0; transform: translateY(55px) rotateX(7deg); transform-origin: center top; clip-path: inset(0 0 24% 0); transition: opacity .8s ease, transform .9s cubic-bezier(.16,.75,.2,1), clip-path .9s ease; transition-delay: var(--delay, 0ms); }
+    [data-reveal].revealed { opacity: 1; transform: none; clip-path: inset(0); }
+
+    @keyframes headlineIn { to { transform: none; } }
+    @keyframes heroIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    @keyframes visualIn { from { opacity: 0; transform: translateX(45px) scale(.94); } to { opacity: 1; transform: none; } }
+    @keyframes pulse { 50% { opacity: .4; box-shadow: 0 0 4px rgba(201,255,87,.3); } }
+    @keyframes float { 50% { transform: translateY(-9px); } }
+    @keyframes scrollLine { from { transform: translateX(-110%); } to { transform: translateX(220%); } }
+
+    @media (max-width: 1050px) {
+      .desktop-nav { display: none; }
+      .hero-layout { grid-template-columns: 1fr 370px; gap: 45px; }
+      .hero h1 { font-size: clamp(52px, 7vw, 75px); }
+      .feature-card { grid-column: span 6; }
+      .feature-card:nth-child(1), .feature-card:nth-child(2) { grid-column: span 6; }
+      .protocol-layout { grid-template-columns: 270px minmax(0,1fr); }
+      .install-layout { gap: 50px; }
+      .file-meta { display: none; }
+      .code-search { width: 150px; }
+    }
+
+    @media (max-width: 800px) {
+      :root { --header-h: 66px; }
+      .shell { width: min(100% - 32px, 680px); }
+      .section { padding: 88px 0; }
+      .section-head { grid-template-columns: 1fr; gap: 24px; margin-bottom: 38px; }
+      .header-actions .btn { display: none; }
+      .menu-btn { display: grid; }
+      .mobile-menu { display: flex; position: fixed; inset: 0; z-index: 90; background: rgba(7,10,11,.98); padding: 110px 28px 40px; flex-direction: column; gap: 0; opacity: 0; visibility: hidden; transform: translateY(-18px); transition: opacity .3s ease, transform .3s ease, visibility .3s; }
+      .mobile-menu.open { opacity: 1; visibility: visible; transform: none; }
+      .mobile-menu a { font-size: 29px; letter-spacing: -.04em; padding: 19px 0; border-bottom: 1px solid var(--line); }
+      .mobile-menu .btn { margin-top: 30px; }
+      .hero { padding-top: 110px; min-height: auto; }
+      .hero-layout { grid-template-columns: 1fr; }
+      .hero h1 { font-size: clamp(51px, 13vw, 83px); }
+      .hero-description { font-size: 14px; }
+      .hero-visual-wrap { width: min(430px, calc(100% - 20px)); margin: 20px auto 50px; }
+      .scroll-cue { display: none; }
+      .proof-inner { grid-template-columns: 1fr 1fr; }
+      .proof-item:nth-child(3) { border-left: 1px solid var(--line); }
+      .proof-item { border-bottom: 1px solid var(--line); }
+      .converge-section { height: auto; padding: 90px 0; }
+      .converge-sticky { position: relative; height: auto; overflow: visible; }
+      .converge-heading { position: relative; top: auto; }
+      .converge-stage { height: auto; min-height: 0; margin: 45px auto 0; width: min(100% - 32px, 680px); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .converge-card { position: relative; left: auto; top: auto; width: auto; min-height: 140px; transform: none !important; opacity: 1 !important; }
+      .converge-card:last-of-type { grid-column: span 2; }
+      .converge-core { position: relative; left: auto; top: auto; grid-column: span 2; width: auto; transform: none !important; opacity: 1 !important; }
+      .converge-lines, .converge-progress { display: none; }
+      .protocol-layout { grid-template-columns: 1fr; }
+      .step-tabs { border-right: 0; border-bottom: 1px solid var(--line); display: flex; overflow-x: auto; }
+      .step-tab { min-width: 180px; min-height: 95px; border-bottom: 0; border-right: 1px solid var(--line); }
+      .step-tab.active { box-shadow: inset 0 2px var(--acid); }
+      .timing-layout { grid-template-columns: 1fr; gap: 42px; }
+      .code-toolbar { top: 65px; }
+      .file-label { width: 100%; margin-bottom: 5px; }
+      .code-search { flex: 1; min-width: 130px; }
+      .code-scroll { height: 580px; }
+      .install-layout { grid-template-columns: 1fr; gap: 45px; }
+      .install-intro { position: relative; top: auto; }
+      .extension-shell { grid-template-columns: 1fr; }
+      .extension-files { border-right: 0; border-bottom: 1px solid var(--line); }
+      .extension-flow-item { grid-template-columns: 76px 1fr; }
+      .final-inner { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (max-width: 520px) {
+      .shell { width: calc(100% - 28px); }
+      .version { display: none; }
+      .hero h1 { font-size: 50px; }
+      .hero-ctas .btn { width: 100%; }
+      .orbit-a { left: -8px; bottom: -38px; }
+      .orbit-b { right: -8px; }
+      .preview-caption { display: none; }
+      .proof-item { padding: 18px 14px; min-height: 94px; }
+      .proof-item b { font-size: 18px; }
+      .proof-item span { font-size: 9px; }
+      .feature-card, .feature-card:nth-child(1), .feature-card:nth-child(2) { grid-column: span 12; min-height: 250px; }
+      .converge-stage { grid-template-columns: 1fr; }
+      .converge-card:last-of-type, .converge-core { grid-column: auto; }
+      .step-detail { padding: 23px 18px; }
+      .step-notes { grid-template-columns: 1fr; }
+      .calc-body { padding: 20px 17px; }
+      .calc-results { grid-template-columns: 1fr; }
+      .calc-result { border-right: 0; border-bottom: 1px solid #d8ded7; display: flex; align-items: center; justify-content: space-between; }
+      .calc-result span { margin: 0; text-align: right; }
+      .timing-note { grid-template-columns: 65px 1fr; }
+      .code-toolbar .btn-label-optional { display: none; }
+      .code-search { width: 100%; flex-basis: 100%; }
+      .code-scroll { height: 520px; }
+      .code-line { grid-template-columns: 45px minmax(0,1fr); }
+      .line-number { padding-right: 10px; }
+      .line-content { padding-left: 12px; }
+      .code-foot { flex-direction: column; }
+      .verify-panel { grid-template-columns: 1fr; padding: 18px; }
+      .verify-results { grid-template-columns: 1fr; }
+      .limitation-grid { grid-template-columns: 1fr; }
+      .install-step { grid-template-columns: 34px 1fr; gap: 12px; }
+      .final-actions { width: 100%; flex-direction: column; }
+      .footer-inner { align-items: flex-start; flex-direction: column; }
+      .footer-affiliation { margin-left: 0; text-align: left; }
+      .footer-disclaimer { grid-template-columns: 20px minmax(0, 1fr); gap: 11px; }
+      .footer-disclaimer p { font-size: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .headline-line, .hero-tag, .hero-description, .hero-ctas, .hero-meta, .hero-visual-wrap { opacity: 1; transform: none; }
+      [data-reveal] { opacity: 1; transform: none; clip-path: none; }
+      .converge-section { height: auto; padding: 100px 0; }
+      .converge-sticky { position: relative; height: auto; }
+      .converge-heading { position: relative; top: auto; }
+      .converge-stage { height: auto; width: min(1240px, calc(100% - 48px)); margin: 50px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+      .converge-card, .converge-core { position: relative; left: auto; top: auto; width: auto; transform: none !important; opacity: 1 !important; }
+      .converge-lines, .converge-progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="siteHeader">
+    <div class="shell nav-wrap">
+      <a class="brand" href="#top" aria-label="Instance QA — наверх">
+        <span class="brand-mark"><span class="brand-dot"></span></span>
+        <span class="brand-name">INSTANCE<span>//QA</span></span>
+        <span class="version">v1.0.0</span>
+      </a>
+      <nav class="desktop-nav" aria-label="Основная навигация">
+        <a href="#features">Возможности</a>
+        <a href="#protocol">Алгоритм</a>
+        <a href="#timing">Тайминги</a>
+        <a href="#source">Исходник</a>
+        <a href="#extension">Расширение</a>
+      </nav>
+      <div class="header-actions">
+        <button class="btn btn-small" type="button" data-copy-source><i data-lucide="copy" class="icon"></i>Копировать</button>
+        <button class="btn btn-small btn-acid" type="button" data-download-source><i data-lucide="download" class="icon"></i>.user.js</button>
+        <button class="icon-btn menu-btn" id="menuButton" type="button" aria-label="Открыть меню" aria-expanded="false"><i data-lucide="menu" class="icon"></i></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
+    <a href="#features">Возможности</a>
+    <a href="#protocol">Алгоритм</a>
+    <a href="#timing">Тайминги</a>
+    <a href="#source">Исходник</a>
+    <a href="#extension">Расширение</a>
+    <button class="btn btn-acid" type="button" data-download-source><i data-lucide="download" class="icon"></i>Скачать userscript</button>
+  </div>
+
+  <main>
+    <section class="hero" id="top">
+      <canvas id="networkCanvas" aria-hidden="true"></canvas>
+      <div class="hero-grid" aria-hidden="true"></div>
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="shell hero-layout">
+        <div class="hero-copy" id="heroCopy">
+          <div class="eyebrow hero-tag">Chromium MV3 · Roblox QA tooling</div>
+          <h1>
+            <span class="headline-mask"><span class="headline-line">Один imageUrl.</span></span>
+            <span class="headline-mask"><span class="headline-line">Точный</span></span>
+            <span class="headline-mask"><span class="headline-line headline-accent">JobId.</span></span>
+          </h1>
+          <p class="hero-description">Плавающая QA-панель находит публичный инстанс <strong>вашего тестового аккаунта</strong>: проходит cursor-пагинацию, сопоставляет playerTokens пакетами по 100 и сохраняет связь каждой миниатюры с сервером.</p>
+          <div class="hero-ctas">
+            <button class="btn btn-acid" type="button" data-download-source><i data-lucide="download" class="icon"></i>Скачать userscript</button>
+            <a class="btn" href="#protocol">Разобрать алгоритм<i data-lucide="arrow-down-right" class="icon"></i></a>
+          </div>
+          <div class="hero-meta">
+            <span><i></i>Чистый JavaScript</span>
+            <span><i></i>@grant none</span>
+            <span><i></i>Последовательно · 1 поток</span>
+          </div>
+        </div>
+
+        <div class="hero-visual-wrap">
+          <div class="hero-visual" id="heroVisual">
+            <div class="panel-preview" aria-label="Визуальный предпросмотр панели userscript">
+              <div class="preview-top">
+                <div class="preview-brand"><span class="preview-pulse"></span>INSTANCE / QA</div>
+                <div class="preview-window"><i></i><i></i></div>
+              </div>
+              <div class="preview-body">
+                <div class="preview-label">Никнейм или UserId тестового аккаунта</div>
+                <div class="preview-input"><span>qa_test_account</span><span>USERNAME</span></div>
+                <div class="preview-actions">
+                  <div class="preview-button primary">Запустить проверку</div>
+                  <div class="preview-button">Остановить</div>
+                </div>
+                <div class="preview-stats">
+                  <div class="preview-stat"><b>128</b><span>инстансов</span></div>
+                  <div class="preview-stat"><b>614</b><span>токенов</span></div>
+                  <div class="preview-stat"><b>07</b><span>батчей</span></div>
+                </div>
+                <div class="preview-result">
+                  <div class="preview-result-head">Пример структуры результата</div>
+                  <div class="preview-job">7e9e4a4b-…-2c811b0f9a71</div>
+                </div>
+              </div>
+              <span class="preview-caption">Shadow DOM · draggable · zero dependencies</span>
+            </div>
+            <div class="orbit-card orbit-a">BATCH SIZE<b>100 tokens / request</b></div>
+            <div class="orbit-card orbit-b">RETRY POLICY<b>429 → 4 000 ms</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="scroll-cue"><span>Scroll to trace</span><span class="scroll-line"></span></div>
+    </section>
+
+    <div class="proof-strip">
+      <div class="shell proof-inner">
+        <div class="proof-item"><b>150²</b><span>PNG headshot<br>без кадрирования в круг</span></div>
+        <div class="proof-item"><b>100</b><span>инстансов на страницу<br>и токенов на батч</span></div>
+        <div class="proof-item"><b>600–800</b><span>мс между страницами<br>и batch-запросами</span></div>
+        <div class="proof-item"><b>4 сек</b><span>автоповтор после<br>HTTP 429</span></div>
+      </div>
+    </div>
+
+    <section class="section" id="features">
+      <div class="shell">
+        <div class="section-head" data-reveal>
+          <div><span class="eyebrow">01 / Возможности</span><h2 class="section-title">Не просто поиск.<br>Контролируемый QA-прогон.</h2></div>
+          <p class="section-copy">Скрипт работает только по явной команде, показывает фактические счётчики и позволяет остановить активный запрос или паузу. Результат не маскирует неоднозначность одинаковых аватаров.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">01</span><div class="feature-icon"><i data-lucide="fingerprint" class="icon"></i></div>
+            <h3>Никнейм или UserId</h3><p>Числовой ввод используется напрямую. Для никнейма выполняется POST с <span class="mono">excludeBannedUsers: false</span>; пустой ответ и отсутствие ID обрабатываются как понятная ошибка, а не как успешная проверка.</p>
+            <span class="feature-code">POST /v1/usernames/users</span>
+          </article>
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">02</span><div class="feature-icon"><i data-lucide="scan-face" class="icon"></i></div>
+            <h3>Эталон под контролем</h3><p>Перед сканированием панель показывает полученный UserId, эталонную миниатюру и её CDN URL. Сравнение выполняется строго по строке <span class="mono">imageUrl</span> в одинаковых размере, формате и типе.</p>
+            <span class="feature-code">AvatarHeadShot · 150x150 · Png</span>
+          </article>
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">03</span><div class="feature-icon"><i data-lucide="layers-3" class="icon"></i></div>
+            <h3>Полная cursor-пагинация</h3><p>PlaceId извлекается из текущего URL. Запросы Public-серверов идут по <span class="mono">nextPageCursor</span> до конца списка; повторяющийся cursor останавливает цикл с диагностикой.</p>
+            <span class="feature-code">/games/(\d+)/</span>
+          </article>
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">04</span><div class="feature-icon"><i data-lucide="braces" class="icon"></i></div>
+            <h3>Связь token → JobId</h3><p>Каждый requestId формируется как <span class="mono">token::jobId</span>. После batch-ответа скрипт восстанавливает исходный сервер по этому ключу, а не полагается на порядок элементов.</p>
+            <span class="feature-code">POST /v1/batch · 100 / batch</span>
+          </article>
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">05</span><div class="feature-icon"><i data-lucide="shield-alert" class="icon"></i></div>
+            <h3>429 и отмена без гонок</h3><p>Один активный прогон, последовательные fetch-запросы, случайная пауза 600–800 мс и повтор 429 через четыре секунды. «Остановить» прерывает fetch и ожидание через AbortController.</p>
+            <span class="feature-code">credentials: "omit"</span>
+          </article>
+          <article class="feature-card" data-reveal>
+            <span class="feature-number">06</span><div class="feature-icon"><i data-lucide="log-in" class="icon"></i></div>
+            <h3>JobId и подключение</h3><p>Каждое совпадение получает копируемый JobId и кнопку подключения. При нескольких совпадениях панель явно предупреждает об идентичных миниатюрах и выводит все кандидаты.</p>
+            <span class="feature-code">Roblox.GameLauncher.joinGameInstance()</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="converge-section" id="traceScene" aria-label="Схема сопоставления данных">
+      <div class="converge-sticky">
+        <div class="converge-heading">
+          <span class="eyebrow">02 / Data trace</span>
+          <h2>Пять сигналов сходятся в один JobId</h2>
+          <p>Прокрутите, чтобы проследить поток данных</p>
+        </div>
+        <div class="converge-stage" id="convergeStage">
+          <svg class="converge-lines" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M100 110 C350 110 410 290 600 310"/><path d="M600 55 C600 180 600 210 600 310"/><path d="M1100 110 C850 110 790 290 600 310"/><path d="M160 510 C380 500 450 380 600 310"/><path d="M1040 510 C820 500 750 380 600 310"/>
+          </svg>
+          <article class="converge-card" data-x="-0.39" data-y="-0.31" data-r="-7"><small>01 · IDENTITY</small><h3>username → userId</h3><code>{"usernames":[username],"excludeBannedUsers":false}</code></article>
+          <article class="converge-card" data-x="0" data-y="-0.38" data-r="4"><small>02 · REFERENCE</small><h3>Эталонный imageUrl</h3><code>avatar-headshot?userIds={userId}&size=150x150</code></article>
+          <article class="converge-card" data-x="0.39" data-y="-0.31" data-r="7"><small>03 · INSTANCES</small><h3>Public + cursor</h3><code>server.id + server.playerTokens[]</code></article>
+          <article class="converge-card" data-x="-0.34" data-y="0.32" data-r="5"><small>04 · BATCH</small><h3>До 100 токенов</h3><code>requestId: token + "::" + jobId</code></article>
+          <article class="converge-card" data-x="0.34" data-y="0.32" data-r="-5"><small>05 · COMPARE</small><h3>Строгое равенство</h3><code>item.imageUrl === reference.imageUrl</code></article>
+          <div class="converge-core" id="convergeCore">
+            <div class="core-top"><span>Match resolved</span><span>05 / 05</span></div>
+            <h3>Совпадение → JobId</h3>
+            <p>7e9e4a4b-315f-4bd5-9a8c-2c811b0f9a71</p>
+            <div class="core-foot"><span>placeId сохранён</span><span>joinGameInstance()</span></div>
+          </div>
+        </div>
+        <div class="converge-progress"><i id="convergeProgress"></i></div>
+      </div>
+    </section>
+
+    <section class="section" id="protocol">
+      <div class="shell">
+        <div class="section-head" data-reveal>
+          <div><span class="eyebrow">03 / Протокол</span><h2 class="section-title">Каждый запрос.<br>Каждое поле.</h2></div>
+          <p class="section-copy">Интерактивная схема повторяет реальный порядок вызовов в исходнике. Это документация протокола, а не имитация сетевого сканирования.</p>
+        </div>
+        <div class="protocol-layout" data-reveal>
+          <div class="step-tabs" id="stepTabs" role="tablist" aria-label="Этапы проверки"></div>
+          <div class="step-detail" id="stepDetail" role="tabpanel" aria-live="polite">
+            <div class="step-detail-inner" id="stepDetailInner"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section timing-section" id="timing">
+      <div class="shell">
+        <div class="section-head" data-reveal>
+          <div><span class="eyebrow">04 / Rate limit</span><h2 class="section-title">Посчитайте паузы<br>до запуска.</h2></div>
+          <p class="section-copy">Калькулятор использует те же константы, что и userscript. Он оценивает только заложенные задержки: сетевое время ответов зависит от API и сюда не выдумывается.</p>
+        </div>
+        <div class="timing-layout">
+          <div class="calculator" data-reveal>
+            <div class="calc-head"><span>Модель последовательного прогона</span><span class="calc-live">реальный расчёт</span></div>
+            <div class="calc-body">
+              <div class="range-row"><div class="range-label"><label for="pagesRange">Страниц инстансов</label><output class="range-value" id="pagesValue">3</output></div><input id="pagesRange" type="range" min="1" max="40" value="3"></div>
+              <div class="range-row"><div class="range-label"><label for="tokensRange">Всего playerTokens</label><output class="range-value" id="tokensValue">640</output></div><input id="tokensRange" type="range" min="0" max="10000" step="10" value="640"></div>
+              <div class="range-row" style="margin-bottom:0"><div class="range-label"><label for="retryRange">Получено HTTP 429</label><output class="range-value" id="retryValue">1</output></div><input id="retryRange" type="range" min="0" max="20" value="1"></div>
+            </div>
+            <div class="calc-results">
+              <div class="calc-result"><b id="batchResult">7</b><span>batch-запросов<br>по 100 токенов</span></div>
+              <div class="calc-result"><b id="delayResult">12–16 c</b><span>паузы между страницами<br>и батчами</span></div>
+              <div class="calc-result"><b id="totalResult">16–20 c</b><span>включая повторы 429,<br>без сетевого времени</span></div>
+            </div>
+            <div class="calc-formula" id="calcFormula">Пауз: 2 между страницами + 6 между батчами = 8 · 0,6–0,8 с; 429: 1 · 4 с.</div>
+          </div>
+          <div class="timing-notes" data-reveal>
+            <article class="timing-note"><b>1 поток</b><div><h3>Никаких параллельных батчей</h3><p>Следующий запрос создаётся только после обработки предыдущего. Это ограничивает нагрузку и делает журнал прогона воспроизводимым.</p></div></article>
+            <article class="timing-note"><b>0,6–0,8</b><div><h3>Jitter вместо фиксированного интервала</h3><p>Независимая случайная пауза между страницами и между батчами. Перед первым запросом каждой фазы лишней задержки нет.</p></div></article>
+            <article class="timing-note"><b>4 000</b><div><h3>429 не считается результатом</h3><p>Статус и счётчик повторов попадают в журнал. Тот же запрос повторяется через четыре секунды; ожидание можно прервать кнопкой «Остановить».</p></div></article>
+            <article class="timing-note"><b>Abort</b><div><h3>Остановка завершает весь await-chain</h3><p>Специальное исключение отмены не показывается как сетевая ошибка, а финальные обработчики не разрешают старому прогону изменить новый.</p></div></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section code-section" id="source">
+      <div class="shell">
+        <div class="section-head" data-reveal>
+          <div><span class="eyebrow">05 / Полный исходник</span><h2 class="section-title">Без сокращений.<br>Без зависимостей.</h2></div>
+          <p class="section-copy">Ниже находится весь устанавливаемый файл: metadata, Shadow DOM панель, HTTP-обвязка, пагинация, batch matching, drag-and-drop, журнал и обработка крайних случаев. Скачивается именно этот текст.</p>
+        </div>
+        <div data-reveal>
+          <div class="code-toolbar">
+            <div class="file-label"><i data-lucide="file-code-2" class="icon"></i><span>roblox-instance-qa.user.js</span><span class="file-meta" id="fileMeta"></span></div>
+            <input class="code-search" id="codeSearch" type="search" placeholder="Найти в коде…" aria-label="Поиск по исходному коду">
+            <button class="icon-btn" id="wrapButton" type="button" title="Переносить длинные строки" aria-label="Переносить длинные строки" aria-pressed="false"><i data-lucide="wrap-text" class="icon"></i></button>
+            <button class="btn btn-small" type="button" data-copy-source><i data-lucide="copy" class="icon"></i><span class="btn-label-optional">Копировать</span></button>
+            <button class="btn btn-small btn-acid" type="button" data-download-source><i data-lucide="download" class="icon"></i><span class="btn-label-optional">Скачать</span></button>
+          </div>
+          <div class="code-frame" id="codeFrame">
+            <div class="code-scroll" id="codeScroll"><div class="code-listing" id="codeListing" role="region" aria-label="Полный исходный код userscript"></div></div>
+            <div class="code-foot"><span>UTF-8 · JavaScript · Chromium MV3</span><span class="search-status" id="searchStatus">Введите запрос; Enter — следующее совпадение</span></div>
+          </div>
+          <div class="verify-panel">
+            <div><h3>Локальная проверка скачиваемого пакета</h3><p>Парсинг JavaScript и 12 проверок обязательных инвариантов выполняются в вашем браузере именно для текста выше. Сетевые запросы к Roblox при самотесте не отправляются.</p></div>
+            <button class="btn btn-small" id="verifyButton" type="button"><i data-lucide="list-checks" class="icon"></i>Запустить самотест</button>
+            <div class="verify-results" id="verifyResults" hidden aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="extension">
+      <div class="shell">
+        <div class="section-head" data-reveal>
+          <div><span class="eyebrow">06 / Chromium MV3</span><h2 class="section-title">Из userscript<br>в расширение.</h2></div>
+          <p class="section-copy">ZIP собирается локально из актуального исходника выше. Это не обёртка с удалённой загрузкой кода: все девять файлов, включая четыре фирменные PNG-иконки, находятся внутри пакета для Chrome, Edge, Brave и других Chromium-браузеров с поддержкой MAIN world.</p>
+        </div>
+        <div class="extension-shell" data-reveal>
+          <div class="extension-files">
+            <span class="eyebrow">Содержимое пакета</span>
+            <div class="extension-filetree"><span>roblox-instance-qa-extension/</span>
+├─ manifest.json
+├─ background.js
+├─ content.js
+├─ page-bridge.js
+├─ icons/
+│  ├─ icon16.png
+│  ├─ icon32.png
+│  ├─ icon48.png
+│  └─ icon128.png
+└─ README.txt</div>
+            <div class="extension-badges"><span class="extension-badge">Manifest V3</span><span class="extension-badge">Chrome 111+</span><span class="extension-badge">PNG 16–128</span><span class="extension-badge">Route allowlist</span></div>
+            <p class="section-copy" style="margin-top:22px;font-size:11px">host_permissions запрашиваются только для Users, Games, Thumbnails и Presence на roblox.com. Разрешений cookies, tabs, history, downloads или доступа ко всем сайтам нет.</p>
+          </div>
+          <div class="extension-guide">
+            <div class="extension-flow">
+              <article class="extension-flow-item"><code>content.js</code><div><h3>Панель в ISOLATED world</h3><p>Содержит актуальный userscript и адаптер fetch. Изолированный мир защищает внутреннее состояние панели от скриптов страницы.</p></div></article>
+              <article class="extension-flow-item"><code>background.js</code><div><h3>Сеть в service worker</h3><p>Обходит CORS content script законно через host_permissions. Проверяет метод, хост и путь каждого запроса; произвольный URL-proxy не создаётся. Disconnect порта прерывает fetch.</p></div></article>
+              <article class="extension-flow-item"><code>page-bridge.js</code><div><h3>Только join в MAIN world</h3><p>Небольшой bridge вызывает настоящий Roblox.GameLauncher. PlaceId и UUID JobId валидируются, результат вызова возвращается в панель.</p></div></article>
+            </div>
+            <div class="extension-actions"><button class="btn btn-acid" id="downloadExtension" type="button"><i data-lucide="package-down" class="icon"></i>Скачать Chromium extension.zip</button><span class="extension-build-status" id="extensionBuildStatus">9 файлов · 4 PNG-иконки · STORE ZIP создаётся без сети</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section limitations">
+      <div class="shell">
+        <div class="section-head" data-reveal><div><span class="eyebrow">07 / QA notes</span><h2 class="section-title">Что важно учитывать<br>в отчёте.</h2></div><p class="section-copy">Совпадение миниатюры — диагностический сигнал, а не криптографическое доказательство личности. Эти ограничения отражены и в интерфейсе панели.</p></div>
+        <div class="limitation-grid">
+          <article class="limitation-card" data-reveal><i data-lucide="copy-check" class="icon"></i><div><h3>Одинаковые аватары дают несколько кандидатов</h3><p>Дефолтный или совпадающий наряд может привести к одинаковому CDN URL. Скрипт не останавливается на первом совпадении: он завершает проход и помечает все неоднозначные результаты.</p></div></article>
+          <article class="limitation-card" data-reveal><i data-lucide="refresh-cw" class="icon"></i><div><h3>Список инстансов — снимок во времени</h3><p>Пока идут страницы и батчи, состав серверов меняется. Игрок может выйти, а JobId стать недоступным. Повторный прогон начинается с нового cursor и нового эталона.</p></div></article>
+          <article class="limitation-card" data-reveal><i data-lucide="server-cog" class="icon"></i><div><h3>Ноль playerTokens — не «игрок не найден»</h3><p>Roblox может вернуть playing > 0 и одновременно скрыть все токены. Панель помечает такой прогон как неопределённый, предлагает авторизованный повтор для своего опыта и Presence fallback. Private и reserved серверы этот метод не покрывает.</p></div></article>
+          <article class="limitation-card" data-reveal><i data-lucide="globe-lock" class="icon"></i><div><h3>Браузерные CORS и CSP не обходятся</h3><p>При <span class="mono">@grant none</span> применяются обычные правила страницы. Если браузер блокирует запрос, панель показывает честную ошибку сети; скрипт не использует скрытый прокси и не сообщает ложный успех.</p></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="shell final-inner" data-reveal>
+        <div><h2>Готово к вашему<br>следующему QA-прогону.</h2><p>Полный файл · чистый JavaScript · одна последовательная очередь запросов</p></div>
+        <div class="final-actions"><button class="btn" type="button" data-copy-source><i data-lucide="copy" class="icon"></i>Копировать код</button><button class="btn btn-acid" type="button" data-download-source><i data-lucide="download" class="icon"></i>Скачать .user.js</button></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-disclaimer">
+      <i data-lucide="scale" class="icon" aria-hidden="true"></i>
+      <div><strong>Ответственность и ограничения</strong><p>Инструмент предоставляется «как есть», без гарантий непрерывной работы, доступности API или точности результата. Вы используете его на свой риск и самостоятельно отвечаете за действия в аккаунтах, выполняемые запросы, соблюдение правил Roblox и законодательства. Автор не несёт ответственности за блокировки, потерю данных и иные последствия использования. Не применяйте инструмент для обхода приватности или доступа к чужим данным.</p></div>
+    </div>
+    <div class="shell footer-inner">
+      <div class="footer-signature"><span class="footer-signature-label">INSTANCE//QA · DEVELOPER TOOLING</span><div class="creator-photo" role="img" aria-label="Логотип Xvbrizz"><span aria-hidden="true"><span class="creator-x">X</span><span class="creator-name">vbrizz</span></span></div></div>
+      <span class="footer-affiliation">Не аффилировано с Roblox Corporation · Используйте только для собственных QA-аккаунтов</span>
+      <a href="#top">Наверх ↑</a>
+    </div>
+  </footer>
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script type="text/plain" id="userscript-source">// ==UserScript==
+// @name         Roblox Instance QA — Avatar Matcher
+// @namespace    local.qa.roblox.instance
+// @version      1.0.0
+// @description  Находит публичный инстанс собственного QA-аккаунта сопоставлением URL avatar headshot.
+// @match        https://www.roblox.com/games/*
+// @match        https://roblox.com/games/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  if (window.__robloxInstanceQaLoaded) {
+    return;
+  }
+  window.__robloxInstanceQaLoaded = true;
+
+  const API = Object.freeze({
+    usernames: 'https://users.roblox.com/v1/usernames/users',
+    referenceHeadshot: 'https://thumbnails.roblox.com/v1/users/avatar-headshot',
+    publicServers: (placeId) => `https://games.roblox.com/v1/games/${placeId}/servers/Public`,
+    thumbnailBatch: 'https://thumbnails.roblox.com/v1/batch',
+    presence: 'https://presence.roblox.com/v1/presence/users'
+  });
+
+  const CONFIG = Object.freeze({
+    thumbnailSize: '150x150',
+    thumbnailFormat: 'Png',
+    thumbnailType: 'AvatarHeadShot',
+    pageLimit: 100,
+    batchSize: 100,
+    minDelayMs: 600,
+    maxDelayMs: 800,
+    rateLimitDelayMs: 4000,
+    maxLogEntries: 80,
+    storagePrefix: 'roblox-instance-qa:'
+  });
+
+  class RunCancelled extends Error {
+    constructor() {
+      super('Проверка остановлена пользователем');
+      this.name = 'RunCancelled';
+    }
+  }
+
+  const app = {
+    run: null,
+    ui: null,
+    host: null,
+    shadow: null,
+    logEntries: 0
+  };
+
+  function storageGet(key, fallback = null) {
+    try {
+      const value = window.localStorage.getItem(CONFIG.storagePrefix + key);
+      return value === null ? fallback : value;
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function storageSet(key, value) {
+    try {
+      window.localStorage.setItem(CONFIG.storagePrefix + key, String(value));
+    } catch (error) {
+      // Панель остаётся рабочей, если хранилище запрещено политикой страницы.
+    }
+  }
+
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function icon(name) {
+    const icons = {
+      play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>',
+      stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11"/><path d="M16 8V5H5v11h3"/></svg>',
+      join: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v14h-5M10 8l4 4-4 4M3 12h11"/></svg>',
+      minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
+      close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>'
+    };
+    return icons[name] || '';
+  }
+
+  function buildPanel() {
+    const host = document.createElement('div');
+    host.id = 'roblox-instance-qa-host';
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <style>
+        :host { all: initial; }
+        * { box-sizing: border-box; }
+        button, input { font: inherit; }
+        button { -webkit-tap-highlight-color: transparent; }
+        .root { position: fixed; z-index: 2147483646; top: 82px; right: 18px; width: 366px; max-width: calc(100vw - 24px); color: #eaf1ec; font-family: Inter, Arial, sans-serif; font-size: 12px; color-scheme: dark; }
+        .panel { overflow: hidden; border: 1px solid #34423a; border-radius: 10px; background: rgba(11, 15, 16, .98); box-shadow: 0 22px 65px rgba(0,0,0,.5); }
+        .topbar { height: 53px; padding: 0 11px 0 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #253029; cursor: move; user-select: none; touch-action: none; }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .signal { width: 8px; height: 8px; flex: 0 0 auto; background: #c9ff57; box-shadow: 0 0 12px rgba(201,255,87,.45); }
+        .title { font: 600 11px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; }
+        .subtitle { margin-top: 3px; color: #718078; font: 8px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .window-actions { display: flex; gap: 5px; }
+        .icon-button { width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid #29352e; border-radius: 4px; background: transparent; color: #8d9b92; cursor: pointer; }
+        .icon-button:hover { color: #fff; border-color: #617168; }
+        svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+        .body { padding: 15px; }
+        .body[hidden] { display: none; }
+        .label { display: block; margin-bottom: 7px; color: #95a39a; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; text-transform: uppercase; letter-spacing: .08em; }
+        .input { width: 100%; height: 40px; border: 1px solid #3a4740; border-radius: 5px; outline: none; background: #080c0d; color: #eff6f0; padding: 0 11px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .input:focus { border-color: #c9ff57; box-shadow: 0 0 0 2px rgba(201,255,87,.08); }
+        .input:disabled { opacity: .6; }
+        .place { margin-top: 9px; display: flex; justify-content: space-between; gap: 12px; color: #738178; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .place code { color: #b6c4ba; font: inherit; }
+        .actions { display: grid; grid-template-columns: 1fr 102px; gap: 7px; margin-top: 13px; }
+        .button { min-height: 38px; border: 1px solid #3b4840; border-radius: 5px; background: #141b18; color: #dbe5de; display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; font-size: 10px; font-weight: 600; transition: background .15s, border-color .15s, transform .15s; }
+        .button:hover:not(:disabled) { border-color: #728078; transform: translateY(-1px); }
+        .button:disabled { opacity: .38; cursor: not-allowed; }
+        .button.primary { background: #c9ff57; color: #11160d; border-color: #c9ff57; }
+        .button.primary:hover:not(:disabled) { background: #dcff91; border-color: #dcff91; }
+        .status { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; min-height: 31px; color: #a4b0a8; font-size: 10px; line-height: 1.5; }
+        .status-dot { width: 6px; height: 6px; flex: 0 0 auto; margin-top: 4px; border-radius: 50%; background: #68766d; }
+        .status[data-tone="running"] .status-dot { background: #c9ff57; animation: blink 1s ease infinite; }
+        .status[data-tone="success"] .status-dot { background: #72e6c5; }
+        .status[data-tone="error"] .status-dot { background: #ff897d; }
+        .progress { height: 2px; overflow: hidden; background: #222c26; }
+        .progress i { display: block; width: 38%; height: 100%; background: #c9ff57; opacity: 0; transform: translateX(-110%); }
+        .progress.running i { opacity: 1; animation: progress 1.35s ease-in-out infinite; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 13px; border: 1px solid #29352e; border-radius: 5px; }
+        .stat { padding: 10px; border-right: 1px solid #29352e; }
+        .stat:last-child { border: 0; }
+        .stat b { display: block; color: #eff5f0; font: 500 17px ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .stat span { display: block; margin-top: 4px; color: #68776d; font: 8px ui-monospace, SFMono-Regular, Consolas, monospace; text-transform: uppercase; }
+        .reference { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; margin-top: 12px; padding: 9px; border: 1px solid #29352e; border-radius: 5px; background: #0d1311; }
+        .reference[hidden] { display: none; }
+        .reference img { width: 44px; height: 44px; object-fit: cover; background: #18201c; }
+        .reference b { display: block; font: 500 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .reference span { display: block; margin-top: 5px; color: #718078; font: 8px ui-monospace, SFMono-Regular, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .results { margin-top: 12px; }
+        .result-summary { padding: 11px; border: 1px solid #355447; border-radius: 5px 5px 0 0; background: rgba(114,230,197,.05); color: #9fe4d0; font-size: 10px; line-height: 1.55; }
+        .result-summary.warning { border-color: #665b35; color: #e8d990; background: rgba(232,217,144,.04); }
+        .match { padding: 11px; border: 1px solid #29352e; border-top: 0; background: #0b100e; }
+        .match:last-child { border-radius: 0 0 5px 5px; }
+        .match-label { color: #718078; font: 8px ui-monospace, SFMono-Regular, Consolas, monospace; text-transform: uppercase; }
+        .job-row { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+        .job { min-width: 0; flex: 1; color: #d9e6dd; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+        .small-button { width: 27px; height: 27px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid #344239; border-radius: 4px; background: transparent; color: #93a198; cursor: pointer; }
+        .small-button:hover { color: #c9ff57; border-color: #65756a; }
+        .join-button { width: 100%; margin-top: 10px; min-height: 33px; border: 1px solid #526b5c; border-radius: 4px; background: #14211a; color: #baf0d7; cursor: pointer; font-size: 9px; display: flex; align-items: center; justify-content: center; gap: 7px; }
+        .join-button:hover { background: #1a2c21; }
+        .empty-result { padding: 12px; border: 1px solid #29352e; border-radius: 5px; color: #96a39a; line-height: 1.6; font-size: 10px; }
+        .log { margin-top: 12px; border-top: 1px solid #29352e; padding-top: 10px; }
+        .log summary { cursor: pointer; color: #748178; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; user-select: none; }
+        .log-list { margin-top: 8px; max-height: 118px; overflow: auto; scrollbar-width: thin; scrollbar-color: #3d4b42 transparent; }
+        .log-item { display: grid; grid-template-columns: 48px 1fr; gap: 7px; padding: 4px 0; color: #85938a; font: 8px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .log-time { color: #4f5e54; }
+        .log-item.error .log-message { color: #f0a097; }
+        .log-item.success .log-message { color: #8ed8bf; }
+        .reopen { display: none; position: fixed; right: 16px; bottom: 16px; z-index: 2147483646; height: 36px; padding: 0 13px; border: 1px solid #526047; border-radius: 5px; background: #111813; color: #c9ff57; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; cursor: pointer; box-shadow: 0 8px 25px rgba(0,0,0,.4); }
+        .root.closed .panel { display: none; }
+        .root.closed .reopen { display: block; }
+        @keyframes blink { 50% { opacity: .3; } }
+        @keyframes progress { 0% { transform: translateX(-110%); } 100% { transform: translateX(360%); } }
+        @media (max-width: 420px) { .root { right: 12px; top: 66px; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+      </style>
+      <div class="root" id="root">
+        <section class="panel" aria-label="Панель отладки Roblox Instance QA">
+          <header class="topbar" id="dragHandle">
+            <div class="brand"><span class="signal"></span><div><div class="title">INSTANCE / QA</div><div class="subtitle">AVATAR URL → PUBLIC JOBID</div></div></div>
+            <div class="window-actions">
+              <button class="icon-button" id="minimize" type="button" title="Свернуть" aria-label="Свернуть">${icon('minus')}</button>
+              <button class="icon-button" id="close" type="button" title="Скрыть панель" aria-label="Скрыть панель">${icon('close')}</button>
+            </div>
+          </header>
+          <div class="body" id="body">
+            <label class="label" for="identity">Никнейм или UserId тестового аккаунта</label>
+            <input class="input" id="identity" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="username или 123456789">
+            <div class="place"><span>PlaceId текущей вкладки</span><code id="placeId">не найден</code></div>
+            <div class="actions">
+              <button class="button primary" id="start" type="button">${icon('play')}Запустить проверку</button>
+              <button class="button" id="stop" type="button" disabled>${icon('stop')}Остановить</button>
+            </div>
+            <div class="status" id="statusBox" data-tone="idle"><span class="status-dot"></span><span id="status">Готов к проверке</span></div>
+            <div class="progress" id="progress"><i></i></div>
+            <div class="stats">
+              <div class="stat"><b id="serversCount">0</b><span>инстансов</span></div>
+              <div class="stat"><b id="tokensCount">0</b><span>токенов</span></div>
+              <div class="stat"><b id="batchesCount">0</b><span>батчей</span></div>
+            </div>
+            <div class="reference" id="reference" hidden><img id="referenceImage" alt="Эталонная миниатюра"><div><b id="referenceUser"></b><span id="referenceUrl" title=""></span></div></div>
+            <div class="results" id="results"></div>
+            <details class="log"><summary>Журнал прогона · <span id="logCount">0</span></summary><div class="log-list" id="logList"></div></details>
+          </div>
+        </section>
+        <button class="reopen" id="reopen" type="button">ОТКРЫТЬ INSTANCE / QA</button>
+      </div>`;
+
+    (document.body || document.documentElement).appendChild(host);
+    app.host = host;
+    app.shadow = shadow;
+
+    const byId = (id) => shadow.getElementById(id);
+    app.ui = {
+      root: byId('root'), body: byId('body'), dragHandle: byId('dragHandle'),
+      identity: byId('identity'), placeId: byId('placeId'), start: byId('start'), stop: byId('stop'),
+      statusBox: byId('statusBox'), status: byId('status'), progress: byId('progress'),
+      serversCount: byId('serversCount'), tokensCount: byId('tokensCount'), batchesCount: byId('batchesCount'),
+      reference: byId('reference'), referenceImage: byId('referenceImage'), referenceUser: byId('referenceUser'), referenceUrl: byId('referenceUrl'),
+      results: byId('results'), logList: byId('logList'), logCount: byId('logCount')
+    };
+
+    app.ui.identity.value = storageGet('identity', '');
+    updatePlaceId();
+    setStatus('Готов к проверке', 'idle');
+    restorePanelPosition();
+    bindPanelEvents();
+  }
+
+  function updatePlaceId() {
+    const match = window.location.href.match(/\/games\/(\d+)\//);
+    app.ui.placeId.textContent = match ? match[1] : 'не найден';
+    app.ui.placeId.style.color = match ? '#b6c4ba' : '#ff9e94';
+    return match ? match[1] : null;
+  }
+
+  function setStatus(message, tone = 'idle') {
+    if (!app.ui) return;
+    app.ui.status.textContent = message;
+    app.ui.statusBox.dataset.tone = tone;
+    app.ui.progress.classList.toggle('running', tone === 'running');
+  }
+
+  function addLog(message, tone = 'info') {
+    if (!app.ui) return;
+    const item = createElement('div', `log-item ${tone}`);
+    const time = createElement('span', 'log-time', new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    const text = createElement('span', 'log-message', message);
+    item.append(time, text);
+    app.ui.logList.appendChild(item);
+    app.logEntries += 1;
+    while (app.ui.logList.children.length > CONFIG.maxLogEntries) {
+      app.ui.logList.firstElementChild.remove();
+    }
+    app.ui.logCount.textContent = String(app.logEntries);
+    app.ui.logList.scrollTop = app.ui.logList.scrollHeight;
+  }
+
+  function updateCounters({ servers = 0, tokens = 0, batches = 0 }) {
+    app.ui.serversCount.textContent = String(servers);
+    app.ui.tokensCount.textContent = String(tokens);
+    app.ui.batchesCount.textContent = String(batches);
+  }
+
+  function setRunning(running) {
+    app.ui.start.disabled = running;
+    app.ui.stop.disabled = !running;
+    app.ui.identity.disabled = running;
+  }
+
+  function bindPanelEvents() {
+    const ui = app.ui;
+    ui.start.addEventListener('click', startCheck);
+    ui.stop.addEventListener('click', stopCheck);
+    ui.identity.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !app.run) startCheck();
+    });
+    ui.identity.addEventListener('input', () => storageSet('identity', ui.identity.value.trim()));
+
+    app.shadow.getElementById('minimize').addEventListener('click', () => {
+      ui.body.hidden = !ui.body.hidden;
+      storageSet('minimized', ui.body.hidden ? '1' : '0');
+    });
+    ui.body.hidden = storageGet('minimized', '0') === '1';
+    app.shadow.getElementById('close').addEventListener('click', () => ui.root.classList.add('closed'));
+    app.shadow.getElementById('reopen').addEventListener('click', () => ui.root.classList.remove('closed'));
+
+    let drag = null;
+    ui.dragHandle.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button')) return;
+      const rect = ui.root.getBoundingClientRect();
+      drag = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+      ui.dragHandle.setPointerCapture(event.pointerId);
+      ui.root.style.right = 'auto';
+      ui.root.style.left = `${rect.left}px`;
+      ui.root.style.top = `${rect.top}px`;
+    });
+    ui.dragHandle.addEventListener('pointermove', (event) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const width = ui.root.offsetWidth;
+      const height = ui.root.offsetHeight;
+      const left = Math.max(6, Math.min(window.innerWidth - width - 6, event.clientX - drag.offsetX));
+      const top = Math.max(6, Math.min(window.innerHeight - Math.min(height, 54) - 6, event.clientY - drag.offsetY));
+      ui.root.style.left = `${left}px`;
+      ui.root.style.top = `${top}px`;
+    });
+    const finishDrag = () => {
+      if (!drag) return;
+      drag = null;
+      storageSet('position', JSON.stringify({ left: ui.root.style.left, top: ui.root.style.top }));
+    };
+    ui.dragHandle.addEventListener('pointerup', finishDrag);
+    ui.dragHandle.addEventListener('pointercancel', finishDrag);
+  }
+
+  function restorePanelPosition() {
+    const raw = storageGet('position');
+    if (!raw) return;
+    try {
+      const position = JSON.parse(raw);
+      const left = Number.parseFloat(position.left);
+      const top = Number.parseFloat(position.top);
+      if (Number.isFinite(left) && Number.isFinite(top)) {
+        app.ui.root.style.right = 'auto';
+        app.ui.root.style.left = `${Math.max(6, Math.min(window.innerWidth - app.ui.root.offsetWidth - 6, left))}px`;
+        app.ui.root.style.top = `${Math.max(6, Math.min(window.innerHeight - 60, top))}px`;
+      }
+    } catch (error) {
+      // Повреждённая локальная позиция игнорируется.
+    }
+  }
+
+  function assertActive(run) {
+    if (!app.run || app.run !== run || run.cancelled) throw new RunCancelled();
+  }
+
+  function delay(ms, run) {
+    assertActive(run);
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        run.cancelWait = null;
+        resolve();
+      }, ms);
+      run.cancelWait = () => {
+        window.clearTimeout(timer);
+        run.cancelWait = null;
+        reject(new RunCancelled());
+      };
+    });
+  }
+
+  function pacingDelay(run) {
+    const range = CONFIG.maxDelayMs - CONFIG.minDelayMs;
+    return delay(CONFIG.minDelayMs + Math.floor(Math.random() * (range + 1)), run);
+  }
+
+  async function requestJson(url, options, run, label) {
+    let rateLimitRetries = 0;
+    let csrfRetried = false;
+    const headers = new Headers(options.headers || {});
+    if (!headers.has('accept')) headers.set('accept', 'application/json');
+    if (options.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+
+    while (true) {
+      assertActive(run);
+      const controller = new AbortController();
+      run.controller = controller;
+      try {
+
+        const response = await window.fetch(url, {
+          ...options,
+          headers,
+          credentials: options.credentials || 'omit',
+          signal: controller.signal
+        });
+
+        if (response.status === 429) {
+          rateLimitRetries += 1;
+          run.retries += 1;
+          setStatus(`${label}: HTTP 429. Повтор через 4 секунды…`, 'running');
+          addLog(`${label}: 429, повтор №${rateLimitRetries} через 4000 мс`, 'error');
+          await delay(CONFIG.rateLimitDelayMs, run);
+          continue;
+        }
+
+        const csrfToken = response.headers.get('x-csrf-token');
+        if (response.status === 403 && options.credentials === 'include' && csrfToken && !csrfRetried) {
+          csrfRetried = true;
+          headers.set('x-csrf-token', csrfToken);
+          addLog(`${label}: получен X-CSRF-Token, повторяю тот же запрос`);
+          continue;
+        }
+
+        if (!response.ok) {
+          let details = '';
+          try {
+            details = (await response.text()).replace(/\s+/g, ' ').trim().slice(0, 240);
+          } catch (error) {
+            details = '';
+          }
+          throw new Error(`${label}: HTTP ${response.status}${details ? ` — ${details}` : ''}`);
+        }
+
+        try {
+          return await response.json();
+        } catch (error) {
+          throw new Error(`${label}: API вернул некорректный JSON`);
+        }
+      } catch (error) {
+        if (run.cancelled || (error && error.name === 'AbortError')) throw new RunCancelled();
+        if (error instanceof RunCancelled) throw error;
+        if (error instanceof TypeError) {
+          throw new TypeError(`${label}: сетевой запрос не выполнен. Проверьте соединение, CORS/CSP и доступность API. ${error.message}`);
+        }
+        throw error;
+      } finally {
+        if (run.controller === controller) run.controller = null;
+      }
+    }
+  }
+
+  async function resolveUserId(identity, run) {
+    if (/^[1-9]\d*$/.test(identity)) {
+      addLog(`Ввод распознан как UserId ${identity}`);
+      return identity;
+    }
+
+    setStatus('Получаю UserId по никнейму…', 'running');
+    const payload = await requestJson(API.usernames, {
+      method: 'POST',
+      body: JSON.stringify({ usernames: [identity], excludeBannedUsers: false })
+    }, run, 'Username API');
+
+    const record = Array.isArray(payload.data) ? payload.data[0] : null;
+    if (!record || record.id === undefined || record.id === null) {
+      throw new Error(`Пользователь «${identity}» не найден`);
+    }
+    addLog(`Никнейм ${record.requestedUsername || identity}: UserId ${record.id}`, 'success');
+    return String(record.id);
+  }
+
+  async function getReferenceHeadshot(userId, run) {
+    setStatus(`Получаю эталонную миниатюру UserId ${userId}…`, 'running');
+    const url = new URL(API.referenceHeadshot);
+    url.searchParams.set('userIds', userId);
+    url.searchParams.set('size', CONFIG.thumbnailSize);
+    url.searchParams.set('format', CONFIG.thumbnailFormat);
+    url.searchParams.set('isCircular', 'false');
+
+    const payload = await requestJson(url.toString(), { method: 'GET' }, run, 'Reference thumbnail');
+    const records = Array.isArray(payload.data) ? payload.data : [];
+    const record = records.find((item) => String(item.targetId) === String(userId)) || records[0];
+    if (!record || !record.imageUrl) {
+      const state = record && record.state ? ` Состояние: ${record.state}.` : '';
+      throw new Error(`Эталонный imageUrl не получен.${state} Повторите проверку после генерации миниатюры.`);
+    }
+
+    app.ui.reference.hidden = false;
+    app.ui.referenceImage.src = record.imageUrl;
+    app.ui.referenceImage.referrerPolicy = 'no-referrer';
+    app.ui.referenceUser.textContent = `UserId ${userId} · эталон 150×150 PNG`;
+    app.ui.referenceUrl.textContent = record.imageUrl;
+    app.ui.referenceUrl.title = record.imageUrl;
+    addLog('Эталонный imageUrl получен', 'success');
+    return record.imageUrl;
+  }
+
+  async function collectPlayerTokens(placeId, run) {
+    const bindings = new Map();
+    const seenServers = new Set();
+    const seenCursors = new Set();
+    let cursor = null;
+    let page = 0;
+
+    do {
+      assertActive(run);
+      if (page > 0) {
+        setStatus('Пауза перед следующей страницей инстансов…', 'running');
+        await pacingDelay(run);
+      }
+
+      page += 1;
+      setStatus(`Загружаю страницу инстансов ${page}…`, 'running');
+      const url = new URL(API.publicServers(placeId));
+      url.searchParams.set('sortOrder', 'Asc');
+      url.searchParams.set('limit', String(CONFIG.pageLimit));
+      if (cursor) url.searchParams.set('cursor', cursor);
+
+      const payload = await requestJson(url.toString(), {
+        method: 'GET',
+        credentials: run.useSession ? 'include' : 'omit'
+      }, run, `Servers page ${page}`);
+      if (!Array.isArray(payload.data)) {
+        throw new Error(`Servers page ${page}: в ответе API отсутствует массив data[]`);
+      }
+      const servers = payload.data;
+      let pageTokens = 0;
+
+      for (const server of servers) {
+        if (!server || typeof server.id !== 'string' || !server.id) continue;
+        const jobId = server.id;
+        if (!seenServers.has(jobId)) {
+          seenServers.add(jobId);
+          run.servers += 1;
+          const playing = Number.isFinite(server.playing) ? server.playing : 0;
+          run.playersReported += playing;
+          if (playing > 0) run.serversWithPlayers += 1;
+        }
+
+        const tokens = Array.isArray(server.playerTokens) ? server.playerTokens : [];
+        for (const token of tokens) {
+          if (typeof token !== 'string' || !token) continue;
+          const requestId = `${token}::${jobId}`;
+          if (bindings.has(requestId)) continue;
+          bindings.set(requestId, {
+            requestId,
+            token,
+            jobId,
+            playing: Number.isFinite(server.playing) ? server.playing : null,
+            maxPlayers: Number.isFinite(server.maxPlayers) ? server.maxPlayers : null
+          });
+          pageTokens += 1;
+        }
+      }
+
+      run.tokens = bindings.size;
+      updateCounters(run);
+      addLog(`Страница ${page}: ${servers.length} инстансов, +${pageTokens} токенов`);
+
+      const nextCursor = typeof payload.nextPageCursor === 'string' && payload.nextPageCursor ? payload.nextPageCursor : null;
+      if (nextCursor) {
+        if (seenCursors.has(nextCursor) || nextCursor === cursor) {
+          throw new Error(`API повторил nextPageCursor на странице ${page}; пагинация остановлена во избежание цикла`);
+        }
+        seenCursors.add(nextCursor);
+      }
+      cursor = nextCursor;
+    } while (cursor);
+
+    addLog(`Пагинация завершена: ${run.servers} уникальных инстансов, ${bindings.size} токенов`, 'success');
+    return bindings;
+  }
+
+  async function matchThumbnailBatches(bindings, referenceImageUrl, run) {
+    const entries = Array.from(bindings.values());
+    const byRequestId = new Map(entries.map((entry) => [entry.requestId, entry]));
+    const matches = run.matches;
+    const matchedRequestIds = new Set(matches.map((match) => match.requestId));
+    const batchCount = Math.ceil(entries.length / CONFIG.batchSize);
+
+    if (entries.length === 0) {
+      addLog('Public API не вернул playerTokens; batch-запросы не нужны');
+      return matches;
+    }
+
+    for (let batchIndex = 0; batchIndex < batchCount; batchIndex += 1) {
+      assertActive(run);
+      if (batchIndex > 0) {
+        setStatus('Пауза перед следующим batch-запросом…', 'running');
+        await pacingDelay(run);
+      }
+
+      const batch = entries.slice(batchIndex * CONFIG.batchSize, (batchIndex + 1) * CONFIG.batchSize);
+      const body = batch.map((entry) => ({
+        requestId: entry.requestId,
+        token: entry.token,
+        type: CONFIG.thumbnailType,
+        size: CONFIG.thumbnailSize,
+        format: CONFIG.thumbnailFormat
+      }));
+
+      setStatus(`Сопоставляю батч ${batchIndex + 1}/${batchCount} · ${batch.length} токенов…`, 'running');
+      const payload = await requestJson(API.thumbnailBatch, {
+        method: 'POST',
+        body: JSON.stringify(body)
+      }, run, `Thumbnail batch ${batchIndex + 1}`);
+
+      if (!Array.isArray(payload.data)) {
+        throw new Error(`Thumbnail batch ${batchIndex + 1}: в ответе API отсутствует массив data[]`);
+      }
+      const records = payload.data;
+      const respondedIds = new Set();
+      const matchesBeforeBatch = matches.length;
+      for (const item of records) {
+        if (!item || typeof item.requestId !== 'string') continue;
+        respondedIds.add(item.requestId);
+        const binding = byRequestId.get(item.requestId);
+        if (!binding) {
+          addLog(`Batch ${batchIndex + 1}: неизвестный requestId в ответе`, 'error');
+          continue;
+        }
+        if (item.imageUrl === referenceImageUrl && !matchedRequestIds.has(item.requestId)) {
+          matches.push({ ...binding, imageUrl: item.imageUrl });
+          matchedRequestIds.add(item.requestId);
+          addLog(`Совпадение: JobId ${binding.jobId}`, 'success');
+        }
+      }
+
+      const missing = batch.filter((entry) => !respondedIds.has(entry.requestId)).length;
+      if (missing > 0) addLog(`Batch ${batchIndex + 1}: нет ответа для ${missing} токенов`, 'error');
+      run.batches += 1;
+      updateCounters(run);
+      if (matches.length > matchesBeforeBatch) {
+        renderMatches(matches, run.placeId);
+        setStatus(`Найдено совпадений: ${matches.length}. Продолжаю проверку остальных батчей…`, 'running');
+      }
+    }
+
+    return matches;
+  }
+
+  function renderTokenVisibilityDiagnostic(userId, placeId, run) {
+    app.ui.results.replaceChildren();
+    const noServers = run.servers === 0;
+    const statusMessage = noServers
+      ? 'Public API вернул 0 инстансов; распределение аккаунта не проверено'
+      : 'playerTokens скрыты: сопоставление не выполнялось, это не «0 совпадений»';
+    const details = noServers
+      ? 'Список инстансов пуст, поэтому нельзя сделать вывод об отсутствии аккаунта. Проверьте PlaceId и доступность Public API.'
+      : `Public API вернул ${run.servers} инстансов и ${run.playersReported} игроков по счётчику playing, но 0 playerTokens. Roblox скрывает состав серверов без соответствующих прав или видимости. Batch API не вызывался.`;
+
+    const box = createElement('div', 'empty-result', details);
+    const presenceButton = createElement('button', 'join-button');
+    presenceButton.type = 'button';
+    presenceButton.innerHTML = `${icon('play')}Проверить Presence API (с сессией)`;
+    presenceButton.title = 'Presence API может вернуть gameId, если приватность аккаунта разрешает это текущей сессии';
+    presenceButton.addEventListener('click', () => startPresenceCheck(userId, placeId));
+
+    const retryButton = createElement('button', 'join-button');
+    retryButton.type = 'button';
+    retryButton.innerHTML = `${icon('play')}Повторить Public API с сессией Roblox`;
+    retryButton.title = 'Использовать cookies текущей сессии только для games.roblox.com; полезно при правах на опыт';
+    retryButton.addEventListener('click', () => startCheck({ useSession: true }));
+
+    app.ui.results.append(box, presenceButton);
+    if (!run.useSession) {
+      app.ui.results.appendChild(retryButton);
+    } else {
+      const note = createElement('div', 'empty-result', 'Повтор уже использовал credentials: include. Если токены снова пусты, у текущего аккаунта нет нужной видимости; изменение JavaScript это ограничение не снимает.');
+      app.ui.results.appendChild(note);
+    }
+    return statusMessage;
+  }
+
+  function renderPresenceMessage(message) {
+    app.ui.results.replaceChildren();
+    app.ui.results.appendChild(createElement('div', 'empty-result', message));
+  }
+
+  async function startPresenceCheck(userId, placeId) {
+    if (app.run) return;
+    const run = {
+      cancelled: false,
+      controller: null,
+      cancelWait: null,
+      servers: 0,
+      tokens: 0,
+      batches: 0,
+      retries: 0,
+      matches: [],
+      placeId,
+      useSession: true,
+      serversWithPlayers: 0,
+      playersReported: 0
+    };
+    app.run = run;
+    setRunning(true);
+    updateCounters(run);
+    app.ui.results.replaceChildren();
+    addLog(`Presence fallback: UserId ${userId}, PlaceId ${placeId}, credentials: include`);
+
+    try {
+      setStatus('Запрашиваю Presence API: проверяю доступный gameId…', 'running');
+      const payload = await requestJson(API.presence, {
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({ userIds: [Number(userId)] })
+      }, run, 'Presence API');
+      assertActive(run);
+
+      if (!Array.isArray(payload.userPresences)) {
+        throw new Error('Presence API: в ответе отсутствует массив userPresences[]');
+      }
+      const presence = payload.userPresences.find((item) => String(item.userId) === String(userId)) || payload.userPresences[0];
+      if (!presence) throw new Error('Presence API: запись тестового аккаунта не возвращена');
+
+      const presenceType = Number(presence.userPresenceType);
+      const gameId = typeof presence.gameId === 'string' && presence.gameId ? presence.gameId : null;
+      const actualPlaceId = presence.placeId ? String(presence.placeId) : null;
+      const rootPlaceId = presence.rootPlaceId ? String(presence.rootPlaceId) : null;
+
+      if (presenceType !== 2) {
+        const explanations = {
+          0: 'Presence вернул Offline. Это также возможно при скрытой приватностью активности: API не позволяет отличить эти состояния.',
+          1: 'Тестовый аккаунт находится на сайте Roblox, но не в игровом инстансе.',
+          3: 'Тестовый аккаунт находится в Roblox Studio, а не в публичном игровом инстансе.',
+          4: 'Тестовый аккаунт включил невидимый режим; Presence не раскрывает игровой инстанс.'
+        };
+        const message = explanations[presenceType] || `Presence вернул неизвестный userPresenceType: ${presence.userPresenceType}`;
+        renderPresenceMessage(message);
+        setStatus('Presence не содержит доступного JobId', 'idle');
+        addLog(message);
+        return;
+      }
+
+      if (!gameId) {
+        const message = 'Presence подтверждает InGame, но placeId/gameId скрыты. Разрешите видимость присутствия и подключения для QA-аккаунта либо используйте права Creator Hub на собственный опыт.';
+        renderPresenceMessage(message);
+        setStatus('Presence: аккаунт в игре, но JobId скрыт настройками видимости', 'error');
+        addLog(message, 'error');
+        return;
+      }
+
+      if (!actualPlaceId) {
+        const message = `Presence вернул gameId ${gameId}, но скрыл точный placeId (rootPlaceId=${rootPlaceId || 'скрыт'}). Для join нужен фактический PlaceId, поэтому кнопка подключения не показана.`;
+        renderPresenceMessage(message);
+        setStatus('Presence: JobId есть, но точный PlaceId скрыт', 'error');
+        addLog(message, 'error');
+        return;
+      }
+
+      if (actualPlaceId !== placeId && rootPlaceId !== placeId) {
+        const message = `Аккаунт находится не в текущем PlaceId ${placeId}. Presence: placeId=${actualPlaceId || 'скрыт'}, rootPlaceId=${rootPlaceId || 'скрыт'}, JobId=${gameId}.`;
+        renderPresenceMessage(message);
+        setStatus(`Presence: аккаунт в другом PlaceId (${actualPlaceId || rootPlaceId})`, 'idle');
+        addLog(message);
+        return;
+      }
+
+      const targetPlaceId = actualPlaceId || placeId;
+      const match = {
+        requestId: `presence::${userId}`,
+        jobId: gameId,
+        placeId: targetPlaceId,
+        source: 'Presence API',
+        playing: null,
+        maxPlayers: null
+      };
+      run.matches = [match];
+      renderMatches(run.matches, targetPlaceId, { source: 'presence' });
+      setStatus(`Presence API: найден JobId ${gameId}`, 'success');
+      addLog(`Presence API подтвердил PlaceId ${targetPlaceId} и JobId ${gameId}`, 'success');
+    } catch (error) {
+      if (error instanceof RunCancelled || run.cancelled) {
+        setStatus('Presence-проверка остановлена', 'idle');
+        addLog('Presence-проверка остановлена пользователем');
+      } else {
+        const message = `${error.message || 'Неизвестная ошибка Presence API'} Проверьте авторизацию, CORS и видимость QA-аккаунта.`;
+        renderPresenceMessage(message);
+        setStatus(message, 'error');
+        addLog(message, 'error');
+      }
+    } finally {
+      if (app.run === run) {
+        app.run = null;
+        setRunning(false);
+      }
+    }
+  }
+
+  function renderEmptyResult() {
+    app.ui.results.replaceChildren();
+    const empty = createElement('div', 'empty-result', 'Совпадений не найдено. Проверьте, что тестовый аккаунт находится в публичном инстансе этого PlaceId, и повторите прогон с учётом изменения состава серверов.');
+    app.ui.results.appendChild(empty);
+  }
+
+  function renderMatches(matches, placeId, options = {}) {
+    app.ui.results.replaceChildren();
+    if (matches.length === 0) {
+      renderEmptyResult();
+      return;
+    }
+
+    const isPresence = options.source === 'presence';
+    const summary = createElement('div', `result-summary${matches.length > 1 ? ' warning' : ''}`);
+    summary.textContent = isPresence
+      ? 'JobId получен напрямую из Presence API, а не сопоставлением миниатюр. PlaceId подтверждён ответом presence.'
+      : matches.length === 1
+        ? 'Найдено 1 совпадение imageUrl. Проверьте JobId и подключитесь к инстансу.'
+        : `Найдено ${matches.length} совпадений с идентичной миниатюрой. Это неоднозначный результат: одинаковый avatar может быть у разных игроков. Выведены все JobId.`;
+    app.ui.results.appendChild(summary);
+
+    matches.forEach((match, index) => {
+      const card = createElement('article', 'match');
+      const occupancy = match.playing !== null && match.maxPlayers !== null ? ` · ${match.playing}/${match.maxPlayers} игроков` : '';
+      const matchLabel = isPresence ? `Presence API · PlaceId ${match.placeId || placeId}` : `Совпадение ${index + 1}${occupancy}`;
+      card.appendChild(createElement('div', 'match-label', matchLabel));
+      const jobRow = createElement('div', 'job-row');
+      const job = createElement('code', 'job', match.jobId);
+      job.title = match.jobId;
+      const copy = createElement('button', 'small-button');
+      copy.type = 'button';
+      copy.title = 'Копировать JobId';
+      copy.setAttribute('aria-label', 'Копировать JobId');
+      copy.innerHTML = icon('copy');
+      copy.addEventListener('click', async () => {
+        try {
+          await copyText(match.jobId);
+          addLog(`JobId ${match.jobId} скопирован`, 'success');
+        } catch (error) {
+          addLog(`Не удалось скопировать JobId: ${error.message}`, 'error');
+        }
+      });
+      jobRow.append(job, copy);
+      card.appendChild(jobRow);
+
+      const join = createElement('button', 'join-button');
+      join.type = 'button';
+      join.innerHTML = `${icon('join')}Подключиться к инстансу`;
+      join.addEventListener('click', () => {
+        try {
+          const launcher = window.Roblox && window.Roblox.GameLauncher;
+          if (!launcher || typeof launcher.joinGameInstance !== 'function') {
+            throw new Error('window.Roblox.GameLauncher.joinGameInstance недоступен на этой странице');
+          }
+          const targetPlaceId = match.placeId || placeId;
+          window.Roblox.GameLauncher.joinGameInstance(targetPlaceId, match.jobId);
+          addLog(`Вызван joinGameInstance(${targetPlaceId}, ${match.jobId})`, 'success');
+        } catch (error) {
+          setStatus(error.message, 'error');
+          addLog(error.message, 'error');
+        }
+      });
+      card.appendChild(join);
+      app.ui.results.appendChild(card);
+    });
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    if (!copied) throw new Error('браузер запретил доступ к буферу обмена');
+  }
+
+  async function startCheck(options = {}) {
+    if (app.run) return;
+    const identity = app.ui.identity.value.trim().replace(/^@+/, '');
+    const useSession = options && options.useSession === true;
+    if (!identity) {
+      setStatus('Введите никнейм или UserId тестового аккаунта', 'error');
+      app.ui.identity.focus();
+      return;
+    }
+    const placeId = updatePlaceId();
+    if (!placeId) {
+      setStatus('PlaceId не найден: URL должен содержать /games/{placeId}/', 'error');
+      addLog('Запуск отклонён: /games/(\\d+)/ не совпал с URL', 'error');
+      return;
+    }
+
+    const run = {
+      cancelled: false,
+      controller: null,
+      cancelWait: null,
+      servers: 0,
+      tokens: 0,
+      batches: 0,
+      retries: 0,
+      matches: [],
+      placeId,
+      useSession,
+      serversWithPlayers: 0,
+      playersReported: 0
+    };
+    app.run = run;
+    setRunning(true);
+    updateCounters(run);
+    app.ui.results.replaceChildren();
+    app.ui.reference.hidden = true;
+    app.ui.referenceImage.removeAttribute('src');
+    app.ui.identity.value = identity;
+    storageSet('identity', identity);
+    addLog(`Новый прогон: PlaceId ${placeId} · Public API credentials: ${useSession ? 'include' : 'omit'}`);
+
+    try {
+      const userId = await resolveUserId(identity, run);
+      assertActive(run);
+      const referenceImageUrl = await getReferenceHeadshot(userId, run);
+      assertActive(run);
+      const bindings = await collectPlayerTokens(placeId, run);
+      assertActive(run);
+      if (bindings.size === 0) {
+        const diagnosticMessage = renderTokenVisibilityDiagnostic(userId, placeId, run);
+        setStatus(diagnosticMessage, 'error');
+        addLog(diagnosticMessage, 'error');
+        return;
+      }
+      const matches = await matchThumbnailBatches(bindings, referenceImageUrl, run);
+      assertActive(run);
+      renderMatches(matches, placeId);
+
+      if (matches.length === 0) {
+        setStatus(`Проверка завершена: совпадений нет · ${run.servers} инстансов · ${run.tokens} токенов`, 'idle');
+      } else if (matches.length === 1) {
+        setStatus(`Готово: найден JobId ${matches[0].jobId}`, 'success');
+      } else {
+        setStatus(`Готово: ${matches.length} совпадения; нужна ручная проверка неоднозначности`, 'success');
+      }
+      addLog(`Прогон завершён: ${matches.length} совпадений, повторов 429: ${run.retries}`, matches.length ? 'success' : 'info');
+    } catch (error) {
+      if (error instanceof RunCancelled || run.cancelled) {
+        const partial = run.matches.length ? ` · сохранено совпадений: ${run.matches.length}` : '';
+        setStatus(`Остановлено: ${run.servers} инстансов, ${run.batches} батчей${partial}`, 'idle');
+        addLog('Прогон остановлен пользователем');
+      } else {
+        const partial = run.matches.length ? ` Найденные ранее совпадения (${run.matches.length}) сохранены ниже.` : '';
+        setStatus((error.message || 'Неизвестная ошибка проверки') + partial, 'error');
+        addLog(error.message || String(error), 'error');
+      }
+    } finally {
+      if (app.run === run) {
+        app.run = null;
+        setRunning(false);
+      }
+    }
+  }
+
+  function stopCheck() {
+    const run = app.run;
+    if (!run) return;
+    run.cancelled = true;
+    if (run.controller) run.controller.abort();
+    if (run.cancelWait) run.cancelWait();
+    setStatus('Останавливаю проверку…', 'idle');
+  }
+
+  function init() {
+    buildPanel();
+    window.addEventListener('pageshow', updatePlaceId);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();
+</script>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const sourceNode = document.getElementById('userscript-source');
+      const userscriptSource = sourceNode.textContent.trim() + '\n';
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+      const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+      const siteStorage = {
+        get(key, fallback = null) {
+          try {
+            const value = window.localStorage.getItem(`instance-qa-site:${key}`);
+            return value === null ? fallback : value;
+          } catch (error) {
+            return fallback;
+          }
+        },
+        set(key, value) {
+          try { window.localStorage.setItem(`instance-qa-site:${key}`, String(value)); }
+          catch (error) { /* Работа страницы не зависит от доступности хранилища. */ }
+        }
+      };
+
+      if (window.lucide) window.lucide.createIcons();
+
+      const toastStack = $('#toastStack');
+      function showToast(message, iconName = 'check') {
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        const iconElement = document.createElement('i');
+        iconElement.setAttribute('data-lucide', iconName);
+        iconElement.className = 'icon';
+        const text = document.createElement('span');
+        text.textContent = message;
+        toast.append(iconElement, text);
+        toastStack.appendChild(toast);
+        if (window.lucide) window.lucide.createIcons({ attrs: { 'stroke-width': 1.7 } });
+        requestAnimationFrame(() => toast.classList.add('show'));
+        window.setTimeout(() => {
+          toast.classList.remove('show');
+          window.setTimeout(() => toast.remove(), 280);
+        }, 3400);
+      }
+
+      async function copyToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+        document.body.appendChild(area);
+        area.select();
+        const success = document.execCommand('copy');
+        area.remove();
+        if (!success) throw new Error('copy rejected');
+      }
+
+      $$('[data-copy-source]').forEach((button) => {
+        button.addEventListener('click', async () => {
+          try {
+            await copyToClipboard(userscriptSource);
+            showToast(`Скопировано: ${userscriptSource.split('\n').length} строк полного userscript`);
+          } catch (error) {
+            showToast('Браузер запретил копирование. Выделите код вручную.', 'triangle-alert');
+          }
+        });
+      });
+
+      $$('[data-download-source]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const blob = new Blob([userscriptSource], { type: 'application/javascript;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = 'roblox-instance-qa.user.js';
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+          showToast('Файл roblox-instance-qa.user.js подготовлен', 'download');
+          closeMenu();
+        });
+      });
+
+      const menuButton = $('#menuButton');
+      const mobileMenu = $('#mobileMenu');
+      function closeMenu() {
+        mobileMenu.classList.remove('open');
+        mobileMenu.setAttribute('aria-hidden', 'true');
+        menuButton.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('menu-open');
+      }
+      menuButton.addEventListener('click', () => {
+        const open = !mobileMenu.classList.contains('open');
+        mobileMenu.classList.toggle('open', open);
+        mobileMenu.setAttribute('aria-hidden', String(!open));
+        menuButton.setAttribute('aria-expanded', String(open));
+        document.body.classList.toggle('menu-open', open);
+      });
+      $$('a', mobileMenu).forEach((link) => link.addEventListener('click', closeMenu));
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeMenu();
+      });
+
+      const codeListing = $('#codeListing');
+      const codeFrame = $('#codeFrame');
+      const codeScroll = $('#codeScroll');
+      const codeSearch = $('#codeSearch');
+      const searchStatus = $('#searchStatus');
+      const sourceLines = userscriptSource.replace(/\n$/, '').split('\n');
+      let matchLines = [];
+      let currentMatch = -1;
+
+      function renderSource() {
+        const fragment = document.createDocumentFragment();
+        sourceLines.forEach((line, index) => {
+          const row = document.createElement('div');
+          row.className = 'code-line';
+          if (/^\s*\/\/\s*@/.test(line)) row.classList.add('metadata');
+          else if (/^\s*\/\//.test(line)) row.classList.add('comment');
+          row.dataset.line = String(index + 1);
+          const number = document.createElement('span');
+          number.className = 'line-number';
+          number.textContent = String(index + 1);
+          const content = document.createElement('span');
+          content.className = 'line-content';
+          content.textContent = line || ' ';
+          row.append(number, content);
+          fragment.appendChild(row);
+        });
+        codeListing.appendChild(fragment);
+        const size = new Blob([userscriptSource]).size;
+        $('#fileMeta').textContent = `${sourceLines.length} строк · ${(size / 1024).toFixed(1)} КБ`;
+      }
+      renderSource();
+
+      const packageChecks = [
+        ['Metadata: ==UserScript==, рабочие @match страниц игр и @grant none', () => userscriptSource.startsWith('// ==UserScript==') && userscriptSource.includes('// @match        https://www.roblox.com/games/*') && userscriptSource.includes('// @match        https://roblox.com/games/*') && !userscriptSource.includes('about:sanitized') && userscriptSource.includes('// @grant        none') && userscriptSource.includes('// ==/UserScript==')],
+        ['Официальные Users, Games и Thumbnails endpoint’ы заданы полностью', () => ['https://users.roblox.com/v1/usernames/users', 'https://thumbnails.roblox.com/v1/users/avatar-headshot', 'https://thumbnails.roblox.com/v1/batch', '/servers/Public'].every((part) => userscriptSource.includes(part))],
+        ['Username POST содержит usernames и excludeBannedUsers: false', () => userscriptSource.includes("JSON.stringify({ usernames: [identity], excludeBannedUsers: false })")],
+        ['Эталон: userIds, 150x150, Png и isCircular=false', () => ["url.searchParams.set('userIds', userId)", "url.searchParams.set('size', CONFIG.thumbnailSize)", "url.searchParams.set('format', CONFIG.thumbnailFormat)", "url.searchParams.set('isCircular', 'false')", "thumbnailSize: '150x150'", "thumbnailFormat: 'Png'"].every((part) => userscriptSource.includes(part))],
+        ['PlaceId regex, sortOrder=Asc, limit=100 и nextPageCursor', () => ['window.location.href.match(/\\/games\\/(\\d+)\\//)', "url.searchParams.set('sortOrder', 'Asc')", 'pageLimit: 100', 'payload.nextPageCursor'].every((part) => userscriptSource.includes(part))],
+        ['Связь каждого playerToken с JobId через token::jobId', () => userscriptSource.includes('const requestId = `${token}::${jobId}`;') && userscriptSource.includes('byRequestId.get(item.requestId)')],
+        ['Batch API: 100 элементов, AvatarHeadShot, requestId и token', () => ['batchSize: 100', 'requestId: entry.requestId', 'token: entry.token', "thumbnailType: 'AvatarHeadShot'", 'CONFIG.batchSize'].every((part) => userscriptSource.includes(part))],
+        ['Строгое сравнение imageUrl и вывод всех неоднозначных совпадений', () => userscriptSource.includes('item.imageUrl === referenceImageUrl') && userscriptSource.includes('matches.length > 1') && userscriptSource.includes('renderMatches(matches, run.placeId)')],
+        ['0 playerTokens не считается отсутствием игрока; есть session retry и Presence fallback', () => ['renderTokenVisibilityDiagnostic(userId, placeId, run)', 'startPresenceCheck(userId, placeId)', 'https://presence.roblox.com/v1/presence/users', 'payload.userPresences', "credentials: run.useSession ? 'include' : 'omit'"].every((part) => userscriptSource.includes(part))],
+        ['Паузы 600–800 мс и автоматический retry HTTP 429 через 4000 мс', () => ['minDelayMs: 600', 'maxDelayMs: 800', 'rateLimitDelayMs: 4000', 'response.status === 429', 'await delay(CONFIG.rateLimitDelayMs, run)'].every((part) => userscriptSource.includes(part))],
+        ['credentials по умолчанию omit, последовательный await и реальная отмена AbortController', () => ["credentials: options.credentials || 'omit'", 'new AbortController()', 'run.controller.abort()', 'await requestJson'].every((part) => userscriptSource.includes(part))],
+        ['Подключение через Roblox.GameLauncher с PlaceId соответствующего результата', () => userscriptSource.includes('window.Roblox.GameLauncher.joinGameInstance(targetPlaceId, match.jobId)') && userscriptSource.includes('const targetPlaceId = match.placeId || placeId')]
+      ];
+
+      $('#verifyButton').addEventListener('click', () => {
+        let syntaxPassed = true;
+        let syntaxMessage = 'JavaScript успешно разобран через Function без выполнения userscript';
+        try {
+          Function(userscriptSource);
+        } catch (error) {
+          syntaxPassed = false;
+          syntaxMessage = `Ошибка синтаксиса: ${error.message}`;
+        }
+        const results = [{ label: syntaxMessage, passed: syntaxPassed }].concat(
+          packageChecks.map(([label, test]) => ({ label, passed: Boolean(test()) }))
+        );
+        const passedCount = results.filter((result) => result.passed).length;
+        const container = $('#verifyResults');
+        container.replaceChildren();
+        const summary = document.createElement('div');
+        summary.className = 'verify-summary';
+        summary.textContent = `${passedCount}/${results.length} проверок пройдено · сетевых запросов: 0 · ${passedCount === results.length ? 'пакет готов к скачиванию' : 'нужна ручная проверка исходника'}`;
+        container.appendChild(summary);
+        results.forEach((result) => {
+          const item = document.createElement('div');
+          item.className = `verify-item${result.passed ? '' : ' failed'}`;
+          item.textContent = `${result.passed ? 'PASS' : 'FAIL'} · ${result.label}`;
+          container.appendChild(item);
+        });
+        container.hidden = false;
+        showToast(`Локальный самотест: ${passedCount}/${results.length}`, passedCount === results.length ? 'check' : 'triangle-alert');
+      });
+
+      function focusMatch(nextIndex) {
+        if (!matchLines.length) return;
+        currentMatch = (nextIndex + matchLines.length) % matchLines.length;
+        $$('.code-line.current-match', codeListing).forEach((line) => line.classList.remove('current-match'));
+        const row = matchLines[currentMatch];
+        row.classList.add('current-match');
+        const top = row.offsetTop - codeScroll.clientHeight / 2;
+        codeScroll.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
+        searchStatus.textContent = `Совпадение ${currentMatch + 1} из ${matchLines.length} · строка ${row.dataset.line}`;
+      }
+
+      codeSearch.addEventListener('input', () => {
+        const query = codeSearch.value.trim().toLocaleLowerCase('ru');
+        matchLines = [];
+        currentMatch = -1;
+        $$('.code-line', codeListing).forEach((row) => {
+          const isMatch = query && $('.line-content', row).textContent.toLocaleLowerCase('ru').includes(query);
+          row.classList.toggle('match', Boolean(isMatch));
+          row.classList.remove('current-match');
+          if (isMatch) matchLines.push(row);
+        });
+        searchStatus.textContent = query ? `${matchLines.length} совпадений · Enter для перехода` : 'Введите запрос; Enter — следующее совпадение';
+        if (matchLines.length) focusMatch(0);
+      });
+      codeSearch.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          focusMatch(currentMatch + 1);
+        }
+      });
+
+      const wrapButton = $('#wrapButton');
+      const savedWrap = siteStorage.get('wrap', '0') === '1';
+      codeFrame.classList.toggle('wrap', savedWrap);
+      wrapButton.classList.toggle('active', savedWrap);
+      wrapButton.setAttribute('aria-pressed', String(savedWrap));
+      wrapButton.addEventListener('click', () => {
+        const wrapped = !codeFrame.classList.contains('wrap');
+        codeFrame.classList.toggle('wrap', wrapped);
+        wrapButton.classList.toggle('active', wrapped);
+        wrapButton.setAttribute('aria-pressed', String(wrapped));
+        siteStorage.set('wrap', wrapped ? '1' : '0');
+      });
+
+      const protocolSteps = [
+        {
+          tab: 'Идентификация', caption: 'username → UserId', method: 'POST', title: 'Получить UserId тестового аккаунта',
+          description: 'Числовой ввод пропускает этот этап. Для никнейма отправляется ровно один username; banned users не исключаются из поиска.',
+          url: 'https://users.roblox.com/v1/usernames/users',
+          body: '{\n  "usernames": ["qa_test_account"],\n  "excludeBannedUsers": false\n}',
+          extract: 'payload.data[0].id → строка UserId', edge: 'Пустой data → ошибка «Пользователь не найден», сканирование не начинается.'
+        },
+        {
+          tab: 'Эталон', caption: 'UserId → imageUrl', method: 'GET', title: 'Зафиксировать эталонную миниатюру',
+          description: 'Параметры эталона совпадают с параметрами batch-элементов: AvatarHeadShot, 150×150, PNG, isCircular=false. Панель показывает изображение и фактический CDN URL.',
+          url: 'https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds={userId}&size=150x150&format=Png&isCircular=false',
+          body: 'Ожидаемый фрагмент ответа:\n{\n  "data": [{ "targetId": 123456789, "state": "Completed", "imageUrl": "https://…/150/150/AvatarHeadshot/Png" }]\n}',
+          extract: 'data[targetId === userId].imageUrl', edge: 'Нет imageUrl (например, Pending) → понятная ошибка и предложение повторить.'
+        },
+        {
+          tab: 'Инстансы', caption: 'cursor → playerTokens', method: 'GET', title: 'Пройти все страницы Public-серверов',
+          description: 'PlaceId берётся из /games/(\\d+)/. Страницы загружаются последовательно с паузой 600–800 мс. По умолчанию credentials: omit; при скрытых токенах доступен явный повтор с сессией Roblox.',
+          url: 'https://games.roblox.com/v1/games/{placeId}/servers/Public?sortOrder=Asc&limit=100&cursor={cursor}',
+          body: 'Для каждого server:\njobId  = server.id\ntokens = server.playerTokens[]\nrequestId = `${token}::${jobId}`\n\nСледующая страница = payload.nextPageCursor',
+          extract: 'Map<requestId, { token, jobId, playing, maxPlayers }>', edge: 'Повторённый cursor → защитная остановка; дубли token::jobId не попадают в батч.'
+        },
+        {
+          tab: 'Batch API', caption: '100 токенов / запрос', method: 'POST', title: 'Сопоставить токены без потери JobId',
+          description: 'Собранные токены делятся на батчи по 100. Ответ сопоставляется по requestId, поэтому изменение порядка data не разрывает связь миниатюры с сервером.',
+          url: 'https://thumbnails.roblox.com/v1/batch',
+          body: '[\n  {\n    "requestId": "{token}::{jobId}",\n    "token": "{token}",\n    "type": "AvatarHeadShot",\n    "size": "150x150",\n    "format": "Png"\n  }\n]',
+          extract: 'byRequestId.get(item.requestId).jobId', edge: 'Отсутствующие requestId считаются в журнале; неизвестный requestId не создаёт совпадение.'
+        },
+        {
+          tab: 'Результат', caption: 'imageUrl === reference', method: 'GET', title: 'Сравнить, показать и подключиться',
+          description: 'Сравнение строк строгое. Проход продолжается после первого совпадения, чтобы обнаружить одинаковые аватары. Каждый кандидат получает отдельную кнопку join.',
+          url: 'window.Roblox.GameLauncher.joinGameInstance(placeId, jobId)',
+          body: 'if (item.imageUrl === referenceImageUrl) {\n  matches.push({ ...binding, imageUrl: item.imageUrl });\n}\n\n// Несколько matches → явное предупреждение\n// и отдельный JobId для каждого кандидата.',
+          extract: 'matches[] → JobId + copy + joinGameInstance()', edge: 'Launcher недоступен → ошибка в статусе и журнале; ложного подтверждения подключения нет.'
+        }
+      ];
+
+      const stepTabs = $('#stepTabs');
+      const stepDetail = $('#stepDetail');
+      const stepDetailInner = $('#stepDetailInner');
+      let activeStep = 0;
+      let stepSwitchTimer = null;
+
+      function renderProtocolStep(index, immediate = false) {
+        const step = protocolSteps[index];
+        activeStep = index;
+        $$('.step-tab', stepTabs).forEach((tab, tabIndex) => {
+          const selected = tabIndex === index;
+          tab.classList.toggle('active', selected);
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        });
+        const update = () => {
+          stepDetailInner.replaceChildren();
+          const head = document.createElement('div');
+          head.className = 'step-detail-head';
+          const headMain = document.createElement('div');
+          const method = document.createElement('span');
+          method.className = `method-badge ${step.method.toLowerCase()}`;
+          method.textContent = step.method;
+          const title = document.createElement('h3');
+          title.textContent = step.title;
+          const description = document.createElement('p');
+          description.className = 'step-detail-description';
+          description.textContent = step.description;
+          headMain.append(method, title, description);
+          const serial = document.createElement('span');
+          serial.className = 'step-serial';
+          serial.textContent = String(index + 1).padStart(2, '0');
+          head.append(headMain, serial);
+
+          const request = document.createElement('div');
+          request.className = 'request-box';
+          const url = document.createElement('div');
+          url.className = 'request-url';
+          url.innerHTML = '<i data-lucide="arrow-up-right" class="icon"></i>';
+          const urlText = document.createElement('span');
+          urlText.textContent = step.url;
+          url.appendChild(urlText);
+          const body = document.createElement('pre');
+          body.className = 'request-body';
+          body.textContent = step.body;
+          request.append(url, body);
+
+          const notes = document.createElement('div');
+          notes.className = 'step-notes';
+          [['Извлечение / состояние', step.extract], ['Крайний случай', step.edge]].forEach(([label, value]) => {
+            const note = document.createElement('div');
+            note.className = 'step-note';
+            const small = document.createElement('small');
+            small.textContent = label;
+            const p = document.createElement('p');
+            p.textContent = value;
+            note.append(small, p);
+            notes.appendChild(note);
+          });
+          stepDetailInner.append(head, request, notes);
+          if (window.lucide) window.lucide.createIcons();
+          stepDetail.classList.remove('switching');
+        };
+        window.clearTimeout(stepSwitchTimer);
+        if (immediate || reducedMotion) update();
+        else {
+          stepDetail.classList.add('switching');
+          stepSwitchTimer = window.setTimeout(update, 180);
+        }
+      }
+
+      protocolSteps.forEach((step, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'step-tab';
+        button.setAttribute('role', 'tab');
+        button.innerHTML = `<span class="step-tab-index">${String(index + 1).padStart(2, '0')}</span><span><b></b><small></small></span>`;
+        $('b', button).textContent = step.tab;
+        $('small', button).textContent = step.caption;
+        button.addEventListener('click', () => renderProtocolStep(index));
+        button.addEventListener('keydown', (event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+          event.preventDefault();
+          const direction = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+          const next = (index + direction + protocolSteps.length) % protocolSteps.length;
+          renderProtocolStep(next);
+          $$('.step-tab', stepTabs)[next].focus();
+        });
+        stepTabs.appendChild(button);
+      });
+      renderProtocolStep(0, true);
+
+      const calcInputs = {
+        pages: $('#pagesRange'), tokens: $('#tokensRange'), retries: $('#retryRange')
+      };
+      function readCalcSettings() {
+        try {
+          const parsed = JSON.parse(siteStorage.get('calculator', '{}'));
+          return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch (error) {
+          return {};
+        }
+      }
+      const calcSettings = readCalcSettings();
+      Object.entries(calcInputs).forEach(([key, input]) => {
+        if (Number.isFinite(calcSettings[key])) input.value = String(clamp(calcSettings[key], Number(input.min), Number(input.max)));
+      });
+
+      function formatSeconds(min, max) {
+        const format = (value) => Number.isInteger(value) ? String(value) : value.toFixed(1).replace('.', ',');
+        return `${format(min)}–${format(max)} c`;
+      }
+      function updateCalculator() {
+        const pages = Number(calcInputs.pages.value);
+        const tokens = Number(calcInputs.tokens.value);
+        const retries = Number(calcInputs.retries.value);
+        const batches = Math.ceil(tokens / 100);
+        const pagePauses = Math.max(0, pages - 1);
+        const batchPauses = Math.max(0, batches - 1);
+        const pauses = pagePauses + batchPauses;
+        const minPacing = pauses * 0.6;
+        const maxPacing = pauses * 0.8;
+        const retryDelay = retries * 4;
+        $('#pagesValue').textContent = String(pages);
+        $('#tokensValue').textContent = tokens.toLocaleString('ru-RU');
+        $('#retryValue').textContent = String(retries);
+        $('#batchResult').textContent = String(batches);
+        $('#delayResult').textContent = formatSeconds(minPacing, maxPacing);
+        $('#totalResult').textContent = formatSeconds(minPacing + retryDelay, maxPacing + retryDelay);
+        $('#calcFormula').textContent = `Пауз: ${pagePauses} между страницами + ${batchPauses} между батчами = ${pauses} · 0,6–0,8 с; 429: ${retries} · 4 с. Сетевое время не включено.`;
+        siteStorage.set('calculator', JSON.stringify({ pages, tokens, retries }));
+      }
+      Object.values(calcInputs).forEach((input) => input.addEventListener('input', updateCalculator));
+      updateCalculator();
+
+      const revealItems = $$('[data-reveal]');
+      revealItems.forEach((item, index) => {
+        const siblings = item.parentElement ? Array.from(item.parentElement.children).filter((child) => child.hasAttribute('data-reveal')) : [item];
+        const siblingIndex = siblings.indexOf(item);
+        item.style.setProperty('--delay', `${Math.min(Math.max(0, siblingIndex) * 75, 375)}ms`);
+      });
+      if ('IntersectionObserver' in window && !reducedMotion) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('revealed');
+              observer.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+        revealItems.forEach((item) => observer.observe(item));
+      } else revealItems.forEach((item) => item.classList.add('revealed'));
+
+      const siteHeader = $('#siteHeader');
+      const heroVisual = $('#heroVisual');
+      const heroCopy = $('#heroCopy');
+      const networkCanvas = $('#networkCanvas');
+      const traceScene = $('#traceScene');
+      const convergeStage = $('#convergeStage');
+      const convergeCards = $$('.converge-card', convergeStage);
+      const convergeCore = $('#convergeCore');
+      const convergeProgress = $('#convergeProgress');
+      let scrollQueued = false;
+
+      function updateScrollScenes() {
+        scrollQueued = false;
+        const y = window.scrollY;
+        siteHeader.classList.toggle('scrolled', y > 28);
+        if (reducedMotion) return;
+
+        const heroProgress = clamp(y / Math.max(window.innerHeight, 1));
+        if (y < window.innerHeight * 1.25) {
+          heroVisual.style.transform = `perspective(1300px) rotateY(${-7 + heroProgress * 9}deg) rotateX(${3 + heroProgress * 12}deg) translate3d(0, ${heroProgress * 105}px, 0) scale(${1 - heroProgress * 0.14})`;
+          heroVisual.style.clipPath = `inset(${heroProgress * 6}% ${heroProgress * 4}% ${heroProgress * 2}% round ${heroProgress * 24}px)`;
+          heroCopy.style.transform = `translate3d(0, ${heroProgress * 42}px, 0)`;
+          heroCopy.style.opacity = String(1 - heroProgress * 0.72);
+          networkCanvas.style.transform = `scale(${1 + heroProgress * 0.24}) translateY(${heroProgress * 30}px)`;
+          networkCanvas.style.opacity = String(0.72 * (1 - heroProgress * 0.7));
+        }
+
+        if (window.innerWidth > 800) {
+          const rect = traceScene.getBoundingClientRect();
+          const distance = Math.max(1, rect.height - window.innerHeight);
+          const progress = clamp(-rect.top / distance);
+          const converge = clamp(progress / 0.62);
+          const dissolve = clamp((progress - 0.54) / 0.18);
+          const coreProgress = clamp((progress - 0.59) / 0.25);
+          const width = convergeStage.clientWidth;
+          const height = convergeStage.clientHeight;
+          convergeCards.forEach((card) => {
+            const x = Number(card.dataset.x) * width * (1 - converge);
+            const yy = Number(card.dataset.y) * height * (1 - converge);
+            const rotation = Number(card.dataset.r) * (1 - converge);
+            const scale = 1 - converge * 0.5;
+            card.style.transform = `translate(-50%,-50%) translate3d(${x}px,${yy}px,0) rotate(${rotation}deg) scale(${scale})`;
+            card.style.opacity = String(1 - dissolve);
+          });
+          convergeCore.style.opacity = String(coreProgress);
+          convergeCore.style.transform = `translate(-50%,-50%) scale(${0.7 + coreProgress * 0.3}) rotate(${(1 - coreProgress) * -3}deg)`;
+          convergeProgress.style.transform = `scaleX(${progress})`;
+        }
+      }
+
+      function requestScrollUpdate() {
+        if (scrollQueued) return;
+        scrollQueued = true;
+        requestAnimationFrame(updateScrollScenes);
+      }
+      window.addEventListener('scroll', requestScrollUpdate, { passive: true });
+      window.addEventListener('resize', requestScrollUpdate);
+      updateScrollScenes();
+
+      function initNetworkCanvas() {
+        const canvas = networkCanvas;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        let width = 0;
+        let height = 0;
+        let ratio = 1;
+        let nodes = [];
+        let animationFrame = null;
+        let visible = true;
+        let seed = 419;
+        const random = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+
+        function resize() {
+          const rect = canvas.getBoundingClientRect();
+          width = rect.width;
+          height = rect.height;
+          ratio = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(width * ratio);
+          canvas.height = Math.round(height * ratio);
+          context.setTransform(ratio, 0, 0, ratio, 0, 0);
+          seed = 419;
+          const count = Math.max(22, Math.min(52, Math.round(width / 30)));
+          nodes = Array.from({ length: count }, (_, index) => ({
+            x: width * (0.39 + random() * 0.64),
+            y: random() * height,
+            baseX: 0,
+            baseY: 0,
+            vx: (random() - 0.5) * 0.055,
+            vy: (random() - 0.5) * 0.055,
+            radius: index % 9 === 0 ? 3 : 1.3,
+            phase: random() * Math.PI * 2
+          }));
+          nodes.forEach((node) => { node.baseX = node.x; node.baseY = node.y; });
+          draw(0);
+        }
+
+        function draw(time) {
+          context.clearRect(0, 0, width, height);
+          const maxDistance = Math.min(220, width * 0.17);
+          for (let i = 0; i < nodes.length; i += 1) {
+            const a = nodes[i];
+            for (let j = i + 1; j < nodes.length; j += 1) {
+              const b = nodes[j];
+              const dx = a.x - b.x;
+              const dy = a.y - b.y;
+              const distance = Math.hypot(dx, dy);
+              if (distance < maxDistance) {
+                const alpha = (1 - distance / maxDistance) * 0.14;
+                context.strokeStyle = `rgba(151, 197, 174, ${alpha})`;
+                context.lineWidth = 0.7;
+                context.beginPath();
+                context.moveTo(a.x, a.y);
+                context.lineTo(b.x, b.y);
+                context.stroke();
+              }
+            }
+          }
+          nodes.forEach((node, index) => {
+            const pulse = 0.45 + Math.sin(time * 0.0012 + node.phase) * 0.25;
+            context.fillStyle = index % 9 === 0 ? `rgba(201,255,87,${pulse})` : `rgba(114,230,197,${pulse * 0.7})`;
+            context.fillRect(node.x - node.radius / 2, node.y - node.radius / 2, node.radius, node.radius);
+            if (index % 9 === 0) {
+              context.strokeStyle = `rgba(201,255,87,${pulse * 0.28})`;
+              context.strokeRect(node.x - 7, node.y - 7, 14, 14);
+            }
+          });
+        }
+
+        function animate(time) {
+          if (!visible) return;
+          nodes.forEach((node) => {
+            node.x += node.vx;
+            node.y += node.vy;
+            if (Math.abs(node.x - node.baseX) > 26) node.vx *= -1;
+            if (Math.abs(node.y - node.baseY) > 26) node.vy *= -1;
+          });
+          draw(time);
+          animationFrame = requestAnimationFrame(animate);
+        }
+
+        const observer = new IntersectionObserver((entries) => {
+          visible = entries[0].isIntersecting;
+          if (visible && !reducedMotion && !animationFrame) animationFrame = requestAnimationFrame(animate);
+          if (!visible && animationFrame) {
+            cancelAnimationFrame(animationFrame);
+            animationFrame = null;
+          }
+        });
+        observer.observe(canvas);
+        window.addEventListener('resize', resize);
+        resize();
+        if (!reducedMotion) animationFrame = requestAnimationFrame(animate);
+      }
+      function createBrandIconBytes(size) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas 2D недоступен для генерации PNG-иконок');
+
+        const unit = size / 128;
+        const border = Math.max(1, Math.round(5 * unit));
+        const inset = Math.max(2, Math.round(12 * unit));
+        context.fillStyle = '#070a0b';
+        context.fillRect(0, 0, size, size);
+        context.strokeStyle = '#c9ff57';
+        context.lineWidth = border;
+        context.strokeRect(inset + border / 2, inset + border / 2, size - inset * 2 - border, size - inset * 2 - border);
+
+        const thickness = Math.max(2, Math.round(8 * unit));
+        const arm = Math.max(4, Math.round(27 * unit));
+        const center = size / 2;
+        context.fillStyle = '#c9ff57';
+        context.fillRect(Math.round(center - arm / 2), Math.round(center - thickness / 2), Math.round(arm), thickness);
+        context.fillRect(Math.round(center - thickness / 2), Math.round(center - arm / 2), thickness, Math.round(arm));
+
+        const dot = Math.max(2, Math.round(9 * unit));
+        const dotX = size - inset - border - Math.round(dot / 2);
+        const dotY = inset + border - Math.round(dot / 2);
+        context.fillRect(dotX, dotY, dot, dot);
+
+        const base64 = canvas.toDataURL('image/png').split(',')[1];
+        const binary = window.atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        return bytes;
+      }
+
+      function buildChromiumExtensionFiles() {
+        const versionMatch = userscriptSource.match(/@version\s+([0-9]+(?:\.[0-9]+){1,3})/);
+        const version = versionMatch ? versionMatch[1] : '1.0.0';
+        const iconManifest = {
+          16: 'icons/icon16.png',
+          32: 'icons/icon32.png',
+          48: 'icons/icon48.png',
+          128: 'icons/icon128.png'
+        };
+        const manifest = {
+          manifest_version: 3,
+          name: 'Roblox Instance QA — Avatar Matcher',
+          short_name: 'Instance QA',
+          version,
+          description: 'QA-поиск публичного JobId собственного тестового аккаунта по avatar URL и Presence.',
+          minimum_chrome_version: '111',
+          icons: iconManifest,
+          action: {
+            default_title: 'Instance QA',
+            default_icon: iconManifest
+          },
+          background: { service_worker: 'background.js' },
+          host_permissions: [
+            'https://users.roblox.com/*',
+            'https://games.roblox.com/*',
+            'https://thumbnails.roblox.com/*',
+            'https://presence.roblox.com/*'
+          ],
+          content_scripts: [
+            {
+              matches: ['https://www.roblox.com/games/*', 'https://roblox.com/games/*'],
+              js: ['page-bridge.js'],
+              run_at: 'document_idle',
+              world: 'MAIN',
+              all_frames: false
+            },
+            {
+              matches: ['https://www.roblox.com/games/*', 'https://roblox.com/games/*'],
+              js: ['content.js'],
+              run_at: 'document_idle',
+              world: 'ISOLATED',
+              all_frames: false
+            }
+          ]
+        };
+
+        const adapterSource = String.raw`// Chromium MV3 adapter: background fetch + MAIN-world join bridge.
+(() => {
+  'use strict';
+
+  class ExtensionResponse {
+    constructor(message) {
+      this.status = message.status;
+      this.ok = message.status >= 200 && message.status < 300;
+      this.bodyText = message.body;
+      const responseHeaders = message.headers || {};
+      this.headers = {
+        get(name) {
+          const value = responseHeaders[String(name).toLowerCase()];
+          return value === undefined || value === null ? null : String(value);
+        }
+      };
+    }
+    async text() { return this.bodyText; }
+    async json() { return JSON.parse(this.bodyText); }
+  }
+
+  function fetchViaBackground(url, options = {}) {
+    return new Promise((resolve, reject) => {
+      const port = chrome.runtime.connect({ name: 'instance-qa-fetch' });
+      const signal = options.signal;
+      let settled = false;
+
+      const cleanup = () => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+      };
+      const finish = (callback, value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        callback(value);
+        try { port.disconnect(); } catch (error) { /* Порт уже закрыт. */ }
+      };
+      const onAbort = () => finish(reject, new DOMException('Запрос отменён', 'AbortError'));
+
+      port.onMessage.addListener((message) => {
+        if (message && message.transportError) {
+          finish(reject, new TypeError(message.transportError));
+          return;
+        }
+        finish(resolve, new ExtensionResponse(message));
+      });
+      port.onDisconnect.addListener(() => {
+        const runtimeError = chrome.runtime.lastError;
+        if (settled) return;
+        const message = runtimeError ? runtimeError.message : 'Background service worker разорвал соединение';
+        const error = signal && signal.aborted
+          ? new DOMException('Запрос отменён', 'AbortError')
+          : new TypeError(message);
+        finish(reject, error);
+      });
+
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true });
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+      }
+
+      try {
+        const headers = {};
+        new Headers(options.headers || {}).forEach((value, key) => { headers[key] = value; });
+        port.postMessage({
+          type: 'fetch',
+          url: String(url),
+          options: {
+            method: options.method || 'GET',
+            headers,
+            body: options.body,
+            credentials: options.credentials || 'omit'
+          }
+        });
+      } catch (error) {
+        finish(reject, new TypeError(error.message));
+      }
+    });
+  }
+
+  window.fetch = fetchViaBackground;
+
+  const pendingJoins = new Map();
+  let joinSequence = 0;
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.source !== 'instance-qa-page' || data.type !== 'join-result') return;
+    const pending = pendingJoins.get(data.requestId);
+    if (!pending) return;
+    pendingJoins.delete(data.requestId);
+    window.clearTimeout(pending.timer);
+    if (data.ok) pending.resolve(true);
+    else pending.reject(new Error(data.error || 'MAIN-world join bridge вернул ошибку'));
+  });
+
+  function joinGameInstance(placeId, jobId) {
+    return new Promise((resolve, reject) => {
+      joinSequence += 1;
+      const requestId = 'join_' + Date.now() + '_' + joinSequence;
+      const timer = window.setTimeout(() => {
+        pendingJoins.delete(requestId);
+        reject(new Error('MAIN-world join bridge не ответил за 8 секунд. Обновите страницу Roblox.'));
+      }, 8000);
+      pendingJoins.set(requestId, { resolve, reject, timer });
+      try {
+        window.postMessage({
+          source: 'instance-qa-content',
+          type: 'join',
+          requestId,
+          placeId: String(placeId),
+          jobId: String(jobId)
+        }, window.location.origin);
+      } catch (error) {
+        window.clearTimeout(timer);
+        pendingJoins.delete(requestId);
+        reject(error);
+      }
+    });
+  }
+
+  const currentRoblox = window.Roblox || {};
+  const currentLauncher = currentRoblox.GameLauncher || {};
+  window.Roblox = Object.assign({}, currentRoblox, {
+    GameLauncher: Object.assign({}, currentLauncher, { joinGameInstance })
+  });
+})();
+`;
+
+        const backgroundSource = String.raw`// Manifest V3 service worker. Разрешены только явно перечисленные Roblox-маршруты.
+'use strict';
+
+function validateRoute(rawUrl, method) {
+  const url = new URL(rawUrl);
+  if (url.protocol !== 'https:') throw new Error('Разрешён только HTTPS');
+  if (url.username || url.password) throw new Error('Credentials в URL запрещены');
+
+  const path = url.pathname;
+  if (url.hostname === 'users.roblox.com' && path === '/v1/usernames/users' && method === 'POST') return url;
+  if (url.hostname === 'presence.roblox.com' && path === '/v1/presence/users' && method === 'POST') return url;
+  if (url.hostname === 'thumbnails.roblox.com' && path === '/v1/users/avatar-headshot' && method === 'GET') return url;
+  if (url.hostname === 'thumbnails.roblox.com' && path === '/v1/batch' && method === 'POST') return url;
+  if (url.hostname === 'games.roblox.com' && /^\/v1\/games\/\d+\/servers\/Public$/.test(path) && method === 'GET') return url;
+  throw new Error('Маршрут отклонён allowlist: ' + url.hostname + path + ' [' + method + ']');
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'instance-qa-fetch' || !port.sender || port.sender.id !== chrome.runtime.id) return;
+  const controller = new AbortController();
+  let started = false;
+  let completed = false;
+
+  port.onDisconnect.addListener(() => {
+    if (!completed) controller.abort();
+  });
+
+  port.onMessage.addListener(async (message) => {
+    if (started) return;
+    started = true;
+    try {
+      if (!message || message.type !== 'fetch') throw new Error('Неизвестный тип запроса');
+      const options = message.options || {};
+      const method = String(options.method || 'GET').toUpperCase();
+      const url = validateRoute(message.url, method);
+      const credentials = options.credentials || 'omit';
+      if (credentials !== 'omit' && credentials !== 'include') throw new Error('Недопустимый credentials mode');
+      if (options.body !== undefined && typeof options.body !== 'string') throw new Error('Тело запроса должно быть строкой');
+      if (options.body && options.body.length > 1000000) throw new Error('Тело запроса превышает 1 МБ');
+
+      const headers = {};
+      const inputHeaders = options.headers || {};
+      ['accept', 'content-type', 'x-csrf-token'].forEach((name) => {
+        if (typeof inputHeaders[name] === 'string') headers[name] = inputHeaders[name];
+      });
+
+      const response = await fetch(url.toString(), {
+        method,
+        headers,
+        body: method === 'GET' ? undefined : options.body,
+        credentials,
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      const body = await response.text();
+      completed = true;
+      port.postMessage({
+        status: response.status,
+        body,
+        headers: {
+          'content-type': response.headers.get('content-type'),
+          'x-csrf-token': response.headers.get('x-csrf-token')
+        }
+      });
+    } catch (error) {
+      completed = true;
+      try {
+        port.postMessage({ transportError: error && error.message ? error.message : String(error) });
+      } catch (postError) { /* Вкладка могла быть закрыта во время fetch. */ }
+    }
+  });
+});
+`;
+
+        const pageBridgeSource = String.raw`// Выполняется только на Roblox game pages в MAIN world.
+(() => {
+  'use strict';
+  if (window.__robloxInstanceQaExtensionBridge) return;
+  window.__robloxInstanceQaExtensionBridge = true;
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.source !== 'instance-qa-content' || data.type !== 'join') return;
+
+    let result = { source: 'instance-qa-page', type: 'join-result', requestId: data.requestId, ok: false };
+    try {
+      if (typeof data.requestId !== 'string' || data.requestId.length > 100) throw new Error('Некорректный requestId');
+      if (!/^[1-9]\d*$/.test(String(data.placeId))) throw new Error('Некорректный PlaceId');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(data.jobId))) {
+        throw new Error('Некорректный UUID JobId');
+      }
+      const launcher = window.Roblox && window.Roblox.GameLauncher;
+      if (!launcher || typeof launcher.joinGameInstance !== 'function') {
+        throw new Error('window.Roblox.GameLauncher.joinGameInstance недоступен');
+      }
+      launcher.joinGameInstance(String(data.placeId), String(data.jobId));
+      result.ok = true;
+    } catch (error) {
+      result.error = error && error.message ? error.message : String(error);
+    }
+    window.postMessage(result, window.location.origin);
+  });
+})();
+`;
+
+        const clickMarker = "join.addEventListener('click', () => {";
+        const joinMarker = 'window.Roblox.GameLauncher.joinGameInstance(targetPlaceId, match.jobId);';
+        if (!userscriptSource.includes(clickMarker) || !userscriptSource.includes(joinMarker)) {
+          throw new Error('Не удалось безопасно адаптировать join-обработчик: исходник изменился');
+        }
+        const adaptedCore = userscriptSource
+          .replace(clickMarker, "join.addEventListener('click', async () => {")
+          .replace(joinMarker, 'await window.Roblox.GameLauncher.joinGameInstance(targetPlaceId, match.jobId);');
+
+        const readme = `ROBLOX INSTANCE QA — CHROMIUM MANIFEST V3
+
+СОСТАВ ПАКЕТА
+- manifest.json — Manifest V3, content scripts и host_permissions.
+- background.js — последовательная сетевая обвязка с allowlist маршрутов.
+- content.js — панель и логика сопоставления в ISOLATED world.
+- page-bridge.js — валидированный вызов Roblox.GameLauncher в MAIN world.
+- icons/icon16.png, icon32.png, icon48.png, icon128.png — фирменные иконки расширения.
+
+БЕЗОПАСНОСТЬ
+- Удалённый код не загружается. Весь JavaScript находится в архиве.
+- Background принимает только пять явно разрешённых Roblox API-маршрутов.
+- Нет разрешений cookies, tabs, history, downloads или доступа ко всем сайтам.
+- credentials: omit используется по умолчанию.
+- credentials: include применяется только после явного session retry или Presence fallback.
+- Значения cookie в панель, журнал и репозиторий не передаются.
+- Данные nickname/UserId, позиция и состояние панели сохраняются локально.
+
+ОГРАНИЧЕНИЯ
+Расширение не снимает ограничения приватности Roblox. Если playerTokens и Presence gameId скрыты,
+нужны соответствующие права на собственный опыт или серверная QA-инструментация.
+Используйте только с собственными тестовыми аккаунтами.
+
+Для Chrome Web Store подготовьте отдельный релизный ZIP, privacy policy и описание разрешений.
+`;
+
+        const root = 'roblox-instance-qa-extension/';
+        return [
+          { name: root + 'manifest.json', content: JSON.stringify(manifest, null, 2) + '\n' },
+          { name: root + 'background.js', content: backgroundSource },
+          { name: root + 'content.js', content: adapterSource + '\n' + adaptedCore },
+          { name: root + 'page-bridge.js', content: pageBridgeSource },
+          { name: root + 'README.txt', content: readme },
+          ...[16, 32, 48, 128].map((size) => ({
+            name: `${root}icons/icon${size}.png`,
+            bytes: createBrandIconBytes(size)
+          }))
+        ];
+      }
+
+      const crcTable = (() => {
+        const table = new Uint32Array(256);
+        for (let n = 0; n < 256; n += 1) {
+          let value = n;
+          for (let k = 0; k < 8; k += 1) value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
+          table[n] = value >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let index = 0; index < bytes.length; index += 1) {
+          crc = crcTable[(crc ^ bytes[index]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function uint16(value) {
+        const bytes = new Uint8Array(2);
+        new DataView(bytes.buffer).setUint16(0, value, true);
+        return bytes;
+      }
+      function uint32(value) {
+        const bytes = new Uint8Array(4);
+        new DataView(bytes.buffer).setUint32(0, value >>> 0, true);
+        return bytes;
+      }
+      function concatBytes(chunks) {
+        const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+        const output = new Uint8Array(length);
+        let offset = 0;
+        chunks.forEach((chunk) => { output.set(chunk, offset); offset += chunk.length; });
+        return output;
+      }
+
+      function createStoredZip(files) {
+        const encoder = new TextEncoder();
+        const now = new Date();
+        const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
+        const dosDate = (Math.max(0, now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+        const localChunks = [];
+        const centralChunks = [];
+        let localOffset = 0;
+
+        files.forEach((file) => {
+          const name = encoder.encode(file.name);
+          const data = file.bytes instanceof Uint8Array ? file.bytes : encoder.encode(file.content);
+          const checksum = crc32(data);
+          const local = concatBytes([
+            uint32(0x04034b50), uint16(20), uint16(0x800), uint16(0), uint16(dosTime), uint16(dosDate),
+            uint32(checksum), uint32(data.length), uint32(data.length), uint16(name.length), uint16(0), name, data
+          ]);
+          const central = concatBytes([
+            uint32(0x02014b50), uint16(20), uint16(20), uint16(0x800), uint16(0), uint16(dosTime), uint16(dosDate),
+            uint32(checksum), uint32(data.length), uint32(data.length), uint16(name.length), uint16(0), uint16(0),
+            uint16(0), uint16(0), uint32(0), uint32(localOffset), name
+          ]);
+          localChunks.push(local);
+          centralChunks.push(central);
+          localOffset += local.length;
+        });
+
+        const localData = concatBytes(localChunks);
+        const centralData = concatBytes(centralChunks);
+        const end = concatBytes([
+          uint32(0x06054b50), uint16(0), uint16(0), uint16(files.length), uint16(files.length),
+          uint32(centralData.length), uint32(localData.length), uint16(0)
+        ]);
+        return new Blob([localData, centralData, end], { type: 'application/zip' });
+      }
+
+      const extensionButton = $('#downloadExtension');
+      const extensionStatus = $('#extensionBuildStatus');
+      extensionButton.addEventListener('click', async () => {
+        extensionButton.disabled = true;
+        extensionStatus.textContent = 'Проверяю адаптеры и собираю ZIP локально…';
+        try {
+          const files = buildChromiumExtensionFiles();
+          const manifest = JSON.parse(files[0].content);
+          if (manifest.manifest_version !== 3 || files.length !== 9) throw new Error('Пакет не прошёл проверку структуры');
+          if (!manifest.icons || !manifest.action || !manifest.action.default_icon) throw new Error('В manifest отсутствуют иконки');
+          const iconFiles = files.filter((file) => file.name.endsWith('.png'));
+          if (iconFiles.length !== 4 || iconFiles.some((file) => !file.bytes || file.bytes[0] !== 0x89 || file.bytes[1] !== 0x50 || file.bytes[2] !== 0x4e || file.bytes[3] !== 0x47)) {
+            throw new Error('PNG-иконки не прошли проверку бинарной подписи');
+          }
+          files.slice(1, 4).forEach((file) => {
+            try { Function(file.content); }
+            catch (error) { throw new Error(`${file.name}: ${error.message}`); }
+          });
+          const blob = createStoredZip(files);
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = 'roblox-instance-qa-chromium.zip';
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+          let hashNote = '';
+          if (window.crypto && window.crypto.subtle) {
+            const digest = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+            const hex = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+            hashNote = ` · SHA-256 ${hex.slice(0, 20)}…`;
+          }
+          extensionStatus.textContent = `Готово: ${files.length} файлов · ${(blob.size / 1024).toFixed(1)} КБ${hashNote}`;
+          showToast('Chromium ZIP успешно собран и скачан', 'package-down');
+        } catch (error) {
+          extensionStatus.textContent = `Ошибка сборки: ${error.message}`;
+          showToast(`Не удалось собрать расширение: ${error.message}`, 'triangle-alert');
+        } finally {
+          extensionButton.disabled = false;
+        }
+      });
+
+      initNetworkCanvas();
+    })();
+  </script>
+</body>
+</html>
